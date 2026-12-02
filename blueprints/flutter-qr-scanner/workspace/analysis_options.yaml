@@ -1,0 +1,11 @@
+analyzer:
+  exclude:
+    - blueprints/**
+    - build/**
+    - .dart_tool/**
+linter:
+  rules:
+    avoid_print: true
+    cancel_subscriptions: true
+    close_sinks: true
+    unawaited_futures: true
