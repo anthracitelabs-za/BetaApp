@@ -1,5 +1,6 @@
 import 'package:flutter/foundation.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qrscanner/scanner/camera_page.dart';
 
 void main() {
   const fixtureMode = kDebugMode && bool.fromEnvironment('QRSCANNER_TEST_MODE');
@@ -16,10 +17,14 @@ class ScannerApp extends StatelessWidget {
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Flutter QR Scanner',
-      home: Scaffold(
-        appBar: AppBar(title: const Text('Scanner')),
-        body: const SafeArea(child: Center(child: Text('Camera preview'))),
-      ),
+      home: fixtureMode
+          ? Scaffold(
+              appBar: AppBar(title: const Text('Scanner')),
+              body: const SafeArea(
+                child: Center(child: Text('Camera preview')),
+              ),
+            )
+          : const CameraPage(),
     );
   }
 }
