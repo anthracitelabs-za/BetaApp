@@ -1,12 +1,21 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
+import 'package:qrscanner/scanner/gallery_decoder.dart';
 
 class CameraPage extends StatefulWidget {
-  const CameraPage({super.key, this.capturePort});
+  const CameraPage({
+    super.key,
+    this.capturePort,
+    this.pickImage,
+    this.decodeImage,
+  });
 
   final CapturePort? capturePort;
+  final GalleryPick? pickImage;
+  final GalleryDecode? decodeImage;
 
   @override
   State<CameraPage> createState() => _CameraPageState();
@@ -16,12 +25,16 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   late final CapturePort _port;
   late final Widget _preview;
   late final StreamSubscription<List<Capture>> _subscription;
+  late final GalleryDecode _decodeImage =
+      widget.decodeImage ?? GalleryDecoder().decode;
   Future<void> _cameraWork = Future<void>.value();
   Capture? _result;
+  List<Capture>? _galleryResults;
   CaptureFailure? _failure;
   late bool _isForeground;
   bool _running = false;
   bool _closing = false;
+  bool _importingImage = false;
   bool _torchEnabled = false;
   double _zoom = 0;
 
@@ -47,7 +60,12 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     binding.addObserver(this);
     // The camera widget must attach to the controller before start.
     binding.addPostFrameCallback((_) {
-      if (mounted) _enqueue(_start);
+      if (!mounted) return;
+      if (Platform.isAndroid && widget.pickImage == null) {
+        unawaited(_openGallery(recoverGalleryImage));
+      } else {
+        _enqueue(_start);
+      }
     });
   }
 
@@ -59,7 +77,12 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     _enqueue(foreground ? _start : _stop);
   }
 
-  bool get _canCapture => _isForeground && _result == null && _failure == null;
+  bool get _canCapture =>
+      _isForeground &&
+      !_importingImage &&
+      _result == null &&
+      _galleryResults == null &&
+      _failure == null;
 
   void _enqueue(Future<void> Function() action) {
     // A permission prompt or a pending start can overlap a lifecycle change.
@@ -108,8 +131,57 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   }
 
   void _scanAgain() {
-    setState(() => _result = null);
+    setState(() {
+      _result = null;
+      _galleryResults = null;
+    });
     _enqueue(_start);
+  }
+
+  Future<void> _openGallery(GalleryPick chooseImage) async {
+    if (_importingImage) return;
+    setState(() => _importingImage = true);
+    _enqueue(_stop);
+    GallerySelection? selected;
+    try {
+      await _cameraWork;
+      if (!mounted) return;
+      selected = await chooseImage();
+      if (selected == null || !mounted) return;
+      final captures = await _decodeImage(selected.file);
+      if (!mounted) return;
+      setState(() {
+        _galleryResults = captures;
+        _result = null;
+      });
+    } on GalleryFailure catch (failure) {
+      _showGalleryFailure(failure);
+    } finally {
+      try {
+        await selected?.release();
+      } on FileSystemException {
+        _showGalleryFailure(GalleryFailure.decodeFailed);
+      }
+      if (mounted) {
+        setState(() => _importingImage = false);
+        _enqueue(_start);
+      }
+    }
+  }
+
+  void _showGalleryFailure(GalleryFailure failure) {
+    if (!mounted) return;
+    final message = switch (failure) {
+      GalleryFailure.unsupportedImage =>
+        'Choose a PNG, JPEG, or supported HEIC image.',
+      GalleryFailure.imageTooLarge => 'Choose an image no larger than 10 MiB.',
+      GalleryFailure.imageTooManyPixels =>
+        'Choose an image no larger than 25 megapixels.',
+      GalleryFailure.decodeFailed => 'Could not read this image.',
+    };
+    ScaffoldMessenger.of(context)
+      ..hideCurrentSnackBar()
+      ..showSnackBar(SnackBar(content: Text(message)));
   }
 
   void _toggleTorch() {
@@ -149,7 +221,20 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   Widget build(BuildContext context) {
     final showControls = _running && _canCapture;
     return Scaffold(
-      appBar: AppBar(title: const Text('Scanner')),
+      appBar: AppBar(
+        title: const Text('Scanner'),
+        actions: [
+          IconButton(
+            tooltip: 'Scan from image',
+            icon: const Icon(Icons.photo_outlined),
+            onPressed: _importingImage
+                ? null
+                : () => unawaited(
+                    _openGallery(widget.pickImage ?? pickGalleryImage),
+                  ),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Column(
           children: [
@@ -160,7 +245,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                   const ColoredBox(color: Color(0xFF101622)),
                   _preview,
                   if (!showControls)
-                    ColoredBox(
+                    Material(
                       color: Theme.of(context).colorScheme.surface,
                       child: Center(
                         child: SingleChildScrollView(
@@ -214,6 +299,56 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   }
 
   Widget _buildStatus(BuildContext context) {
+    if (_result case final result?) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text('Scan result', style: Theme.of(context).textTheme.titleLarge),
+          const SizedBox(height: 12),
+          SelectableText(result.raw, textAlign: TextAlign.center),
+          const SizedBox(height: 16),
+          if (_galleryResults != null)
+            FilledButton(
+              onPressed: () => setState(() => _result = null),
+              child: const Text('Back to codes'),
+            ),
+          FilledButton(
+            onPressed: _importingImage ? null : _scanAgain,
+            child: const Text('Scan again'),
+          ),
+        ],
+      );
+    }
+    if (_galleryResults case final captures?) {
+      return Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Text(
+            captures.isEmpty ? 'No codes found' : 'Codes in image',
+            style: Theme.of(context).textTheme.titleLarge,
+          ),
+          const SizedBox(height: 12),
+          for (final capture in captures)
+            ListTile(
+              title: Text(
+                capture.raw,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+              ),
+              subtitle: Text(capture.format),
+              onTap: () => setState(() => _result = capture),
+            ),
+          const SizedBox(height: 16),
+          FilledButton(
+            onPressed: _importingImage ? null : _scanAgain,
+            child: const Text('Scan again'),
+          ),
+        ],
+      );
+    }
+    if (_importingImage) {
+      return const Text('Importing image…', textAlign: TextAlign.center);
+    }
     if (_failure case final failure?) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -224,18 +359,6 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
           }, textAlign: TextAlign.center),
           const SizedBox(height: 16),
           FilledButton(onPressed: _retry, child: const Text('Retry camera')),
-        ],
-      );
-    }
-    if (_result case final result?) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Scan result', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          SelectableText(result.raw, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          FilledButton(onPressed: _scanAgain, child: const Text('Scan again')),
         ],
       );
     }
