@@ -10,8 +10,15 @@ jobs:
     name: SonarQube Quality Gate
     if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/TESTING'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
+    timeout-minutes: 45
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Test export pagination
+        run: python3 .github/scripts/test_sonarcloud_export.py
       - name: Validate Sonar configuration
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -28,10 +35,6 @@ jobs:
             fi
           done
           exit "$missing"
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
-        with:
-          fetch-depth: 0
-          persist-credentials: false
       - uses: ./.github/actions/github-flutter-setup
       - name: Generate coverage
         run: flutter test --coverage
@@ -40,6 +43,7 @@ jobs:
           path: ~/.sonar/cache
           key: ${{ runner.os }}-sonar
       - name: SonarQube Cloud Scan
+        id: scan
         uses: SonarSource/sonarqube-scan-action@70bad232163b09d998ea0707ee80c0ec80798c16 # v8
         env:
           SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
@@ -49,3 +53,19 @@ jobs:
             -Dsonar.organization=${{ vars.SONAR_ORGANIZATION || secrets.SONAR_ORGANIZATION }}
             -Dsonar.qualitygate.wait=true
             -Dsonar.qualitygate.timeout=300
+
+      - name: Export SonarQube Cloud data
+        if: always() && !cancelled() && steps.checkout.outcome == 'success'
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY || secrets.SONAR_PROJECT_KEY }}
+          SCAN_OUTCOME: ${{ steps.scan.outcome }}
+        run: python3 .github/scripts/sonarcloud_export.py
+      - name: Upload SonarQube Cloud report
+        if: always() && !cancelled() && steps.checkout.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sonarcloud-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: sonarcloud-export/
+          retention-days: 14
+          if-no-files-found: error
