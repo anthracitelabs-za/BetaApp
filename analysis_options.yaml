@@ -1,0 +1,14 @@
+analyzer:
+  exclude:
+    - blueprints/**
+    - .architect/**
+    - build/**
+    - .dart_tool/**
+    - android/**
+    - ios/**
+linter:
+  rules:
+    avoid_print: true
+    cancel_subscriptions: true
+    close_sinks: true
+    unawaited_futures: true
