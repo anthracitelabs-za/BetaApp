@@ -28,6 +28,8 @@
 	<true/>
 	<key>NSCameraUsageDescription</key>
 	<string>Scan QR codes and barcodes with your camera.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>Scan QR codes and barcodes in photos you select.</string>
 	<key>UIApplicationSceneManifest</key>
 	<dict>
 		<key>UIApplicationSupportsMultipleScenes</key>
