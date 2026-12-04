@@ -33,11 +33,11 @@ jobs:
           path: artifacts
       - name: Start MobSF
         env:
-          MOBSF_IMAGE: ${{ vars.MOBSF_IMAGE }}
+          MOBSF_IMAGE: ${{ vars.MOBSF_IMAGE || 'opensecurity/mobile-security-framework-mobsf@sha256:815bb96de3c78a22e0a0996c667c164a227239c9d8a4aba80f188d247b928954' }}
         run: |
           set -euo pipefail
           if [[ ! "$MOBSF_IMAGE" =~ ^(docker.io/)?opensecurity/mobile-security-framework-mobsf(@sha256:[0-9a-f]{64}|:[a-zA-Z0-9._-]+@sha256:[0-9a-f]{64})$ ]]; then
-            echo "::error::Set MOBSF_IMAGE to an approved digest-pinned MobSF image."
+            echo "::error::MOBSF_IMAGE override must be an approved digest-pinned MobSF image."
             exit 1
           fi
           API_KEY=$(openssl rand -hex 32)
