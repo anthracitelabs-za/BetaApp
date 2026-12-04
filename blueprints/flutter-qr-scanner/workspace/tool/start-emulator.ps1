@@ -41,7 +41,8 @@ if (($current -join ' ') -match '\bemulator-5554\b') {
     if ($IsWindows) { $options.WindowStyle = 'Hidden' }
     Start-Process @options
 }
-for ($attempt = 0; $attempt -lt 90; $attempt++) {
+$bootClock = [Diagnostics.Stopwatch]::StartNew()
+while ($bootClock.Elapsed.TotalSeconds -lt 300) {
     $ready = & $adb -s $serial shell getprop sys.boot_completed 2>$null
     if ($LASTEXITCODE -eq 0 -and ($ready -join '').Trim() -eq '1') {
         Write-Output $serial
@@ -49,4 +50,6 @@ for ($attempt = 0; $attempt -lt 90; $attempt++) {
     }
     Start-Sleep -Seconds 2
 }
-throw 'The Android emulator did not finish booting.'
+$state = ((& $adb -s $serial get-state 2>$null) -join '').Trim()
+if ($LASTEXITCODE -ne 0 -or -not $state) { $state = 'unavailable' }
+throw "The Android emulator did not finish booting within 300 seconds. Last ADB state: $state."

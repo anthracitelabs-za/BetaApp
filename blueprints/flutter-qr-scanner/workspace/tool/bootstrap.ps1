@@ -14,9 +14,10 @@ function Invoke-Checked {
 
 function Copy-NewFiles {
     param([string]$Source, [string]$Destination, [string[]]$Skip = @())
+    $skipPaths = @($Skip | ForEach-Object { $_.Replace('\', '/') })
     foreach ($entry in (Get-ChildItem -LiteralPath $Source -File -Force -Recurse)) {
-        $relative = [IO.Path]::GetRelativePath($Source, $entry.FullName)
-        if ($relative -in $Skip) { continue }
+        $relative = [IO.Path]::GetRelativePath($Source, $entry.FullName).Replace('\', '/')
+        if ($relative -in $skipPaths) { continue }
         $target = Join-Path $Destination $relative
         if (Test-Path -LiteralPath $target) { continue }
         [IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($target)) | Out-Null
@@ -25,7 +26,8 @@ function Copy-NewFiles {
 }
 
 $project = (Get-Location).ProviderPath
-$bundleWorkspace = Join-Path $project 'blueprints/flutter-qr-scanner/workspace'
+$bundle = Join-Path $project 'blueprints/flutter-qr-scanner'
+$bundleWorkspace = Join-Path $bundle 'workspace'
 $bundleScript = [IO.Path]::GetFullPath((Join-Path $bundleWorkspace 'tool/bootstrap.ps1'))
 $projectScript = [IO.Path]::GetFullPath((Join-Path $project 'tool/bootstrap.ps1'))
 if ($PSCommandPath -ne $bundleScript -and $PSCommandPath -ne $projectScript) {
@@ -54,11 +56,31 @@ if (-not (Test-Path -LiteralPath '.git')) {
 }
 $null = & git rev-parse --verify --quiet HEAD
 $headStatus = $LASTEXITCODE
-if ($headStatus -eq 1) {
+if ($headStatus -notin @(0, 1)) { throw 'Git could not inspect the target repository.' }
+
+$committedIgnore = $false
+if ($headStatus -eq 0) {
+    $ignoreAtHead = & git ls-tree --name-only HEAD -- .gitignore
+    if ($LASTEXITCODE -ne 0) { throw 'Git could not inspect the committed ignore file.' }
+    $committedIgnore = $ignoreAtHead -contains '.gitignore'
+}
+if (-not $committedIgnore) {
+    $bundledIgnore = Join-Path $bundleWorkspace '.gitignore'
+    if (-not (Test-Path -LiteralPath $bundledIgnore -PathType Leaf) -or
+        (Get-FileHash -LiteralPath '.gitignore').Hash -ne (Get-FileHash -LiteralPath $bundledIgnore).Hash) {
+        throw 'Review and commit the merged project .gitignore before bootstrapping.'
+    }
     Invoke-Checked git @('add', '--', '.gitignore')
     Invoke-Checked git @('-c', 'user.name=QR Scanner Bootstrap', '-c', 'user.email=bootstrap@example.invalid', 'commit', '--only', '-m', 'Initialize project ignore rules', '--', '.gitignore')
-} elseif ($headStatus -ne 0) {
-    throw 'Git could not inspect the target repository.'
+}
+foreach ($ignoredPath in @('.architect/flutter-qr-scanner/tasks.json', '.dart_tool/qrscanner-scaffold-probe', '.env', 'android/local.properties', 'android/key.properties')) {
+    $null = & git check-ignore --no-index -q -- $ignoredPath
+    if ($LASTEXITCODE -ne 0) { throw "Project ignore rules must cover $ignoredPath before bootstrapping." }
+}
+
+if (Test-Path -LiteralPath (Join-Path $bundle 'tasks.json') -PathType Leaf) {
+    # Copy missing files only so a repeated bootstrap preserves the local task statuses.
+    Copy-NewFiles -Source $bundle -Destination (Join-Path $project '.architect/flutter-qr-scanner')
 }
 
 $null = & git ls-files --error-unmatch -- pubspec.yaml 2>$null
@@ -67,6 +89,9 @@ if ($trackedManifest) {
     Invoke-Checked flutter @('pub', 'get', '--enforce-lockfile')
     exit 0
 }
+
+$null = & git diff --quiet HEAD -- .gitignore
+if ($LASTEXITCODE -ne 0) { throw 'Commit the reviewed project ignore rules before creating the Flutter scaffold.' }
 
 $ownerMark = Join-Path $project '.dart_tool/qrscanner-bootstrap-owned'
 [IO.Directory]::CreateDirectory((Split-Path -Parent $ownerMark)) | Out-Null
@@ -81,11 +106,12 @@ if (-not (Test-Path -LiteralPath 'pubspec.yaml' -PathType Leaf)) {
         Invoke-Checked flutter @('create', '--no-pub', '--org', 'dev.scanner', '--project-name', 'qrscanner', '--platforms=android,ios', '.')
         $manifestPath = Join-Path $staging 'pubspec.yaml'
         $manifest = (Get-Content -Raw -LiteralPath $manifestPath).Replace([string][char]13, '')
-        $manifest = $manifest -replace '(?m)^  (cupertino_icons|flutter_lints):[^\n]*\n', ''
+        $manifest = $manifest -replace '(?m)^  (cupertino_icons|flutter_lints|material_ui):[^\n]*\n', ''
         if ($manifest -notmatch '(?m)^dependencies:$' -or $manifest -notmatch '(?m)^dev_dependencies:$') {
             throw 'The pinned Flutter scaffold changed its manifest headings.'
         }
         $packages = @(
+            '  material_ui: 1.12.0'
             '  mobile_scanner: 7.5.0'
             '  sqflite: 2.4.6'
             '  purchases_flutter: 12.1.0'
@@ -125,7 +151,7 @@ if (-not (Test-Path -LiteralPath 'pubspec.yaml' -PathType Leaf)) {
 }
 
 Invoke-Checked flutter @('pub', 'get')
-$paths = @('AGENTS.md', 'analysis_options.yaml', 'dart_test.yaml', 'tool', 'android', 'ios', 'lib', '.metadata', 'pubspec.yaml', 'pubspec.lock')
+$paths = @('AGENTS.md', 'analysis_options.yaml', 'dart_test.yaml', 'tool', '.github/workflows/ios-native.yml', 'android', 'ios', 'lib', '.metadata', 'pubspec.yaml', 'pubspec.lock')
 Invoke-Checked git (@('add', '--') + $paths)
 Invoke-Checked git (@('-c', 'user.name=QR Scanner Bootstrap', '-c', 'user.email=bootstrap@example.invalid', 'commit', '--only', '-m', 'Record pinned Flutter scaffold', '--') + $paths)
 exit 0

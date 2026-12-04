@@ -12,7 +12,7 @@ Users can count, undo, recover, import and export reliably.
 
 ## Stack
 
-Flutter 3.50.1 and bundled Dart 3.14.0 use the committed `pubspec.lock`. Material, Navigator and local SQLite handle application state. Run from the project root after applying the workspace. Use Android SDK 36 on the designated Android AVD and Xcode 26.5 from the macOS lane for iOS. Local purchase tests use injected fakes.
+Flutter 3.50.1 and bundled Dart 3.14.0 use the committed `pubspec.lock`. Material UI handles shared widgets, Navigator handles navigation and local SQLite persists records. Run from the project root after applying the workspace. Use Android SDK 36 on the designated Android AVD and Xcode 26.5 from the macOS lane for iOS. Local purchase tests use injected fakes.
 
 | Intent | Command |
 |---|---|

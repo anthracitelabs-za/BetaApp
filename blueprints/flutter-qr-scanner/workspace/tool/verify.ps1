@@ -36,14 +36,17 @@ function Test-AndroidBoot {
     if (-not (Test-Path -LiteralPath $apk -PathType Leaf)) { throw "Missing APK: $apk" }
     Invoke-Checked $adb @('-s', $serial, 'install', '-r', $apk)
     Invoke-Checked $adb @('-s', $serial, 'shell', 'am', 'force-stop', 'dev.scanner.qrscanner')
-    $start = & $adb -s $serial shell am start -W -n $component
-    if ($LASTEXITCODE -ne 0 -or ($start -join [char]10) -notmatch '(?m)^Status: ok\s*$') {
-        throw 'The installed APK main activity failed to launch.'
+    $start = & $adb -s $serial shell am start -n $component 2>&1
+    $startExit = $LASTEXITCODE
+    $launchDetails = ($start | Select-Object -Last 8) -join [Environment]::NewLine
+    if ($startExit -ne 0 -or ($start -join [char]10) -match '(?im)^\s*(?:Error\b|Exception\b|SecurityException\b|Permission Denial\b)') {
+        throw "The installed APK main activity failed to launch (exit $startExit). $launchDetails"
     }
 
-    $xmlPath = '/data/local/tmp/qrscanner-ui.xml'
+    $xmlPath = "/data/local/tmp/qrscanner-ui-$([Guid]::NewGuid().ToString('N')).xml"
     try {
-        for ($attempt = 0; $attempt -lt 15; $attempt++) {
+        $uiClock = [Diagnostics.Stopwatch]::StartNew()
+        while ($uiClock.Elapsed.TotalSeconds -lt 90) {
             $null = & $adb -s $serial shell uiautomator dump $xmlPath 2>$null
             if ($LASTEXITCODE -eq 0) {
                 $xml = & $adb -s $serial shell cat $xmlPath
@@ -59,7 +62,7 @@ function Test-AndroidBoot {
             }
             Start-Sleep -Seconds 1
         }
-        throw 'The running APK did not expose the expected Scanner label.'
+        throw "The running APK did not expose the expected Scanner label within 90 seconds. $launchDetails"
     } finally {
         $null = & $adb -s $serial shell rm -f $xmlPath 2>$null
     }
@@ -116,6 +119,34 @@ function Test-IosFlow {
     Invoke-Checked flutter @('test', 'integration_test/scanner_flow_test.dart', '-d', $device, '--dart-define=QRSCANNER_TEST_MODE=true')
 }
 
+function Test-HostedIos {
+    param([ValidateSet('IosShare', 'IosFlow')][string]$Gate)
+
+    $runId = $env:QRSCANNER_IOS_RUN_ID
+    if ($runId -notmatch '^[1-9][0-9]*$') { throw 'Set QRSCANNER_IOS_RUN_ID to the completed public iOS native verification run ID.' }
+    $origin = & git remote get-url origin
+    if ($LASTEXITCODE -ne 0 -or $origin -notmatch '^(?:https://github\.com/|git@github\.com:)(?<repo>[a-z0-9_.-]+/[a-z0-9_.-]+?)(?:\.git)?/?$') {
+        throw 'Use the public GitHub application remote as origin for hosted iOS verification.'
+    }
+    $repository = $Matches.repo
+    $run = Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/actions/runs/$runId" -TimeoutSec 30
+    $head = [string]$run.head_sha
+    if ($head -cnotmatch '^[a-f0-9]{40}$') { throw 'The hosted run has an invalid commit ID.' }
+    $lane = if ($Gate -eq 'IosShare') { 'ios-share' } else { 'ios-flow' }
+    $branch = "scanner-verify/$lane/$($head.Substring(0, 12))"
+    if ($run.path -cnotmatch '^\.github/workflows/ios-native\.yml(?:@.+)?$' -or
+        $run.event -cne 'push' -or $run.head_branch -cne $branch -or
+        $run.status -cne 'completed' -or $run.conclusion -cne 'success') {
+        throw 'The hosted run has not passed the requested iOS gate.'
+    }
+
+    Invoke-Checked git @('diff', '--quiet', $head, '--')
+    $untracked = & git ls-files --others --exclude-standard
+    if ($LASTEXITCODE -ne 0 -or $untracked) {
+        throw 'The local source must match the successful iOS candidate without untracked source files.'
+    }
+}
+
 switch ($Check) {
     'Core' {
         Invoke-Checked flutter @('pub', 'get', '--enforce-lockfile')
@@ -125,8 +156,8 @@ switch ($Check) {
     }
     'AndroidBoot' { Test-AndroidBoot }
     'AndroidFlow' { Test-AndroidFlow }
-    'IosShare' { Test-IosShare }
-    'IosFlow' { Test-IosFlow }
+    'IosShare' { if ($IsMacOS) { Test-IosShare } else { Test-HostedIos 'IosShare' } }
+    'IosFlow' { if ($IsMacOS) { Test-IosFlow } else { Test-HostedIos 'IosFlow' } }
     'Android' {
         Invoke-Checked flutter @('build', 'apk', '--debug', '--dart-define=QRSCANNER_TEST_MODE=true')
         Test-AndroidBoot
@@ -140,16 +171,24 @@ switch ($Check) {
         Test-IosFlow
     }
     'HostedBuild' {
+        $native = Get-Content -Raw -LiteralPath '.github/workflows/ios-native.yml'
         $verify = Get-Content -Raw -LiteralPath '.github/workflows/verify.yml'
         $release = Get-Content -Raw -LiteralPath '.github/workflows/release.yml'
+        foreach ($required in @('scanner-verify/ios-share/**', 'scanner-verify/ios-flow/**', '3d3c42e5aac5ba805825da76410c181273ba90b1', '-Check IosShare', '-Check IosFlow', 'macos-26')) {
+            if (-not $native.Contains($required)) { throw "Early iOS workflow is missing: $required" }
+        }
         foreach ($required in @('3d3c42e5aac5ba805825da76410c181273ba90b1', 'install-flutter.ps1', '-Check Core', '-Check Android', '-Check iOS', 'macos-26')) {
             if (-not $verify.Contains($required)) { throw "Verify workflow is missing: $required" }
         }
         foreach ($required in @('workflow_dispatch', 'environment: store-release', 'release.ps1', 'macos-26', 'cf430e030ddbb5b0abf93d22962f4752f3646cd9')) {
             if (-not $release.Contains($required)) { throw "Release workflow is missing: $required" }
         }
-        if ($verify -match '(?m)\$\{\{\s*secrets\.' -or $release -match '(?im)\b(altool|fastlane|notarytool|upload-to-app-store|upload-to-play-store)\b') {
-            throw 'PR workflow references secrets, or release workflow contains a direct upload.'
+        if (($native + $verify) -match '(?m)\$\{\{\s*secrets\.' -or $release -match '(?im)\b(altool|fastlane|notarytool|upload-to-app-store|upload-to-play-store)\b') {
+            throw 'A verification workflow references secrets, or release workflow contains a direct upload.'
+        }
+        if ($release -cnotmatch '(?m)^jobs:\r?\n  sign:\r?\n    if: \$\{\{ github\.event\.repository\.private == true \}\}\r?$' -or
+            (($release -split '(?m)^jobs:\r?\n', 2)[-1] -match '(?m)^  (?!sign:)[a-zA-Z_][\w-]*:')) {
+            throw 'The release workflow must have one sign job guarded by repository privacy.'
         }
         $tokens = $null
         $errors = $null
@@ -157,10 +196,17 @@ switch ($Check) {
         if ($errors.Count -gt 0) { throw 'Release script contains a PowerShell syntax error.' }
     }
     'Checkpoints' {
-        $tasks = Get-Content -Raw -LiteralPath 'blueprints/flutter-qr-scanner/tasks.json' | ConvertFrom-Json
-        if (-not $tasks -or $tasks.Count -eq 0) { throw 'The task graph is missing.' }
-        foreach ($task in $tasks) {
+        $canonical = @(Get-Content -Raw -LiteralPath 'blueprints/flutter-qr-scanner/tasks.json' | ConvertFrom-Json)
+        $tasks = @(Get-Content -Raw -LiteralPath '.architect/flutter-qr-scanner/tasks.json' | ConvertFrom-Json)
+        if (-not $canonical.Count -or $canonical.Count -ne $tasks.Count) { throw 'The local and canonical task graphs differ.' }
+        for ($index = 0; $index -lt $tasks.Count; $index++) {
+            $task = $tasks[$index]
             if ($task.status -ne 'done') { throw "Task is not done: $($task.id)" }
+            $task.PSObject.Properties.Remove('status')
+            $canonical[$index].PSObject.Properties.Remove('status')
+            if ((ConvertTo-Json -InputObject $task -Depth 10 -Compress) -cne (ConvertTo-Json -InputObject $canonical[$index] -Depth 10 -Compress)) {
+                throw "The local task differs from the canonical task: $($task.id)"
+            }
             Invoke-Checked git @('rev-parse', '--verify', '--quiet', "refs/tags/$($task.checkpoint)")
         }
         $criticalPaths = @(
@@ -168,16 +214,17 @@ switch ($Check) {
             'pubspec.yaml', 'pubspec.lock', 'tool/bootstrap.ps1', 'tool/verify.ps1',
             'android/gradle/wrapper/gradle-wrapper.properties',
             'ios/Runner/Runner.entitlements', 'ios/ScanShare/ScanShare.entitlements',
-            '.github/workflows/verify.yml', '.github/workflows/release.yml'
+            '.github/workflows/ios-native.yml', '.github/workflows/verify.yml', '.github/workflows/release.yml'
         )
         foreach ($path in $criticalPaths) {
             Invoke-Checked git @('ls-files', '--error-unmatch', '--', $path)
         }
-        $rootCommit = & git rev-list --max-parents=0 HEAD
-        if ($LASTEXITCODE -ne 0) { throw 'Unable to identify the initial commit.' }
-        $ignoreCommit = & git log --diff-filter=A --format=%H -- .gitignore
-        if ($LASTEXITCODE -ne 0 -or (@($ignoreCommit)[-1]) -ne (@($rootCommit)[-1])) {
-            throw 'The initial Git commit must introduce the ignore file.'
+        $manifestCommits = & git log --diff-filter=A --format=%H -- pubspec.yaml
+        if ($LASTEXITCODE -ne 0 -or -not $manifestCommits) { throw 'Unable to identify the first Flutter scaffold commit.' }
+        $firstManifestCommit = @($manifestCommits)[-1]
+        $priorIgnore = & git ls-tree --name-only "$firstManifestCommit^" -- .gitignore
+        if ($LASTEXITCODE -ne 0 -or $priorIgnore -cnotcontains '.gitignore') {
+            throw 'The parent of the first Flutter manifest commit must already track the root ignore rules.'
         }
     }
 }

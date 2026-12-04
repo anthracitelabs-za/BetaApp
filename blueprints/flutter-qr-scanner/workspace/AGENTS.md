@@ -49,7 +49,7 @@ git diff --check
 
 ## Stack
 
-Flutter 3.50.1 and bundled Dart 3.14.0. Use Material, Navigator and ChangeNotifier. Android uses bundled ML Kit and Kotlin. iOS uses Vision, Swift Package Manager and a native ScanShare extension. SQLite uses sqflite, with sqflite_common_ffi for host integration tests. RevenueCat verifies subscription access. GitHub Actions runs Android on Ubuntu and iOS on hosted macOS. Pin sources are in the blueprint and dependency resolution is committed in `pubspec.lock`.
+Flutter 3.50.1 and bundled Dart 3.14.0. Use Material UI, Navigator and ChangeNotifier. Android uses bundled ML Kit and Kotlin. iOS uses Vision, Swift Package Manager and a native ScanShare extension. SQLite uses sqflite, with sqflite_common_ffi for host integration tests. RevenueCat verifies subscription access. GitHub Actions runs Android on Ubuntu and iOS on hosted macOS. Pin sources are in the blueprint and dependency resolution is committed in `pubspec.lock`.
 
 ## Architecture
 
@@ -67,7 +67,7 @@ Data lives in `scanner.sqlite` under private app support. Schema and migrations 
 
 ## Code rules
 
-1. Use package imports `package:qrscanner/...` for internal Dart modules. Keep platform bridges small and test through ports.
+1. Use `package:qrscanner/...` for internal Dart modules and `package:material_ui/material_ui.dart` for Material widgets in app and test code. Keep platform bridges small and test through ports.
 2. Validate input at each platform, file, encoded value and store boundary. Return a typed outcome.
 3. Keep scanner, action and billing components independent. Prefer the existing Dart and Flutter APIs.
 4. Preserve raw text and leading zeros. Let labels, warnings and formatted results coexist with original values.
@@ -98,11 +98,12 @@ Use 4, 8, 12, 16, 24, 32 logical pixel spacing, 12 control radius and 20 card ra
 
 | Setting | Source |
 |---|---|
-| `ANDROID_HOME` or `ANDROID_SDK_ROOT` | Installed Android SDK. Designated emulator is `qrscanner-ci` |
+| `ANDROID_HOME` or `ANDROID_SDK_ROOT` | Installed SDK with platforms 35 and 36, NDK 28.2.13676358 and CMake 3.22.1. Align Flutter's saved `android-sdk` setting when present. Designated API 36 emulator is `qrscanner-ci` |
 | `DEVELOPER_DIR` | Hosted macOS job configuration selects Xcode 26.5 |
+| `QRSCANNER_IOS_RUN_ID` | Successful public iOS native verification run for the exact local candidate when verifying Step 6 or 16 from Windows |
 | `QRSCANNER_TEST_MODE` | Explicit debug-only Dart define; never valid in a release |
 | Store public keys and HTTPS policy endpoints | Named CI configuration in blueprint §10. Consumed as Dart defines only for real release |
-| Signing material | Private GitHub store-release environment, consumed by the release script |
+| Signing material | Private release mirror's approved `store-release` environment, consumed by the release script |
 
 Local tests use fake store, clock and capture ports. The actual package install uses network on an uncached host.
 
@@ -116,6 +117,6 @@ For native paths inspect platform config and permissions before changing Android
 - Keep Wi-Fi credentials out of logs, durable records, exports and diagnostics.
 - Maintain unexpired verified access offline and preserve record reading, export and deletion after expiry.
 - Keep the extension and main app in the same reconciled App Group. Set entitlements before signed build.
-- Exclude build artifacts, blueprint task state and secrets from app source control.
+- Track the reference bundle under `blueprints/flutter-qr-scanner/`. Use `$architect-next .architect/flutter-qr-scanner` for local task progress and keep build artifacts and secrets out of source control.
 - Finish every Verify command, fix any regression in previous gates and record a scoped checkpoint before updating task status.
 - Treat Codex tool approvals as inherited. Scripts and this file grant no extra permissions.

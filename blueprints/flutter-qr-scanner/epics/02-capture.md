@@ -12,7 +12,7 @@ Camera and image sources present local results on both platforms.
 
 ## Stack
 
-Flutter 3.50.1 and bundled Dart 3.14.0 use the committed `pubspec.lock`. Material, Navigator and local SQLite handle application state. Run from the project root after applying the workspace. Use Android SDK 36 on the designated Android AVD and Xcode 26.5 from the macOS lane for iOS. Local purchase tests use injected fakes.
+Flutter 3.50.1 and bundled Dart 3.14.0 use the committed `pubspec.lock`. Material UI handles shared widgets, Navigator handles navigation and local SQLite persists records. Run from the project root after applying the workspace. Use Android SDK 36 on the designated Android AVD and Xcode 26.5 from the macOS lane for iOS. Local purchase tests use injected fakes.
 
 | Intent | Command |
 |---|---|
@@ -218,6 +218,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Unable to tag the verified task.' }
 **Do**
 
 Embed ScanShare as a native Share extension. Use NSItemProvider and Vision to list supported detections inside the sheet, prune bounded input copies, and offer explicit copy or Save to app. Define `SharedCode` and `decodeSharedImage(_:)` outside the UIKit conditional so the emitted Swift harness compiles the same decoder for macOS. Save sanitized results to the App Group as atomic envelopes with a stable ID. Add the parent app drain/ack adapter. Read the mirrored entitlement snapshot for access. Extension use before Step 14 is exercised by the direct native decoder harness and companion-app fakes.
+
+On Windows, use the bootstrapped `.github/workflows/ios-native.yml` workflow with lane `ios-share`. Stage only this task's files and follow the reviewed candidate push procedure in blueprint §10. After success, set `QRSCANNER_IOS_RUN_ID` to the run ID and execute the same Verify command locally. It checks the successful hosted run and confirms that the local source matches its commit before checkpointing.
 
 **Files**
 

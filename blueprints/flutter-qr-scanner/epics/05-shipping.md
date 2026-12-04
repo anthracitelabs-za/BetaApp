@@ -12,7 +12,7 @@ Billing is tested, native lanes are automated and release review is ready.
 
 ## Stack
 
-Flutter 3.50.1 and bundled Dart 3.14.0 use the committed `pubspec.lock`. Material, Navigator and local SQLite handle application state. Run from the project root after applying the workspace. Use Android SDK 36 on the designated Android AVD and Xcode 26.5 from the macOS lane for iOS. Local purchase tests use injected fakes.
+Flutter 3.50.1 and bundled Dart 3.14.0 use the committed `pubspec.lock`. Material UI handles shared widgets, Navigator handles navigation and local SQLite persists records. Run from the project root after applying the workspace. Use Android SDK 36 on the designated Android AVD and Xcode 26.5 from the macOS lane for iOS. Local purchase tests use injected fakes.
 
 | Intent | Command |
 |---|---|
@@ -66,7 +66,7 @@ Only a verified Trusted Entitlements response with an active positive expiry ext
 
 ## Hosted verification and signing contract
 
-Use runner `ubuntu-24.04` for Android/core and `macos-26` for iOS with `DEVELOPER_DIR=/Applications/Xcode_26.5.app/Contents/Developer`. Set workflow shell to `pwsh` and permissions to `contents: read`. Checkout is pinned at `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1`. Verification reads no store secret. Run `pwsh -NoProfile -File tool/install-flutter.ps1` then `pwsh -NoProfile -File tool/bootstrap.ps1`. Prepare the Android API 36 x64 Google APIs emulator with KVM and `tool/start-emulator.ps1`. Boot one iPhone through `xcrun simctl list devices available -j`, `xcrun simctl boot` and `xcrun simctl bootstatus`. The required lane gates are `-Check Core`, `-Check Android` and `-Check iOS` from `tool/verify.ps1`.
+Use runner `ubuntu-24.04` for Android/core and `macos-26` for iOS with `DEVELOPER_DIR=/Applications/Xcode_26.5.app/Contents/Developer`. Set workflow shell to `pwsh` and permissions to `contents: read`. Checkout is pinned at `actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1`. Verification reads no store secret. Run `pwsh -NoProfile -File tool/install-flutter.ps1` then `pwsh -NoProfile -File tool/bootstrap.ps1`. Provision Android SDK platforms 35 and 36 for verification and signing builds, with API 36 build tools, NDK 28.2.13676358 and Android SDK CMake 3.22.1 from blueprint §10. Prepare the Android API 36 x64 Google APIs emulator with KVM and `tool/start-emulator.ps1`. Boot one iPhone through `xcrun simctl list devices available -j`, `xcrun simctl boot` and `xcrun simctl bootstatus`. The required lane gates are `-Check Core`, `-Check Android` and `-Check iOS` from `tool/verify.ps1`.
 
 Store workflow triggers only `workflow_dispatch` under an approved `store-release` environment. Release signing wrapper takes `-Platform Android|iOS` and the optional `-SelfTest`. Self-test invokes the same preflight and artifact resolver using synthetic inputs, calls no SDK and confirms missing config fails with its variable name. Real builds read exactly the following settings:
 
@@ -82,7 +82,7 @@ Push only public SDK keys and HTTPS endpoints to the Dart define file. Build pat
 
 - Android release loads an upload keystore written to a temporary job directory from the input's base64. Set the temporary `QRSCANNER_ANDROID_KEYSTORE_PATH` derived inside the wrapper. Configure Gradle to use the release signing config when the wrapper supplies the keystore path, alias and passwords. Debug keeps scaffold signing. Build `flutter build appbundle --release` with the Dart define file. Verify the signed `build/app/outputs/bundle/release/app-release.aab` with `jarsigner -verify` and compare its signing certificate from `keytool -printcert -jarfile` to the expected normalized SHA-256. Refuse a debug fallback.
 - iOS signing installs runner and extension distribution profiles and a P12 in a temporary CI keychain. Inspect profile names and verify the team, identifiers and App Group before using them. The Release build settings in the project map Runner `PROVISIONING_PROFILE_SPECIFIER` to `$(QR_APP_PROFILE)` and ScanShare to `$(QR_SHARE_PROFILE)`. Keep simulator and Debug code signing independent. Use `flutter build ios --release --config-only --no-codesign` with the Dart define file to prepare the app, then run a manual `xcodebuild archive` against Runner.xcworkspace, Runner scheme, Release configuration and generic iOS destination, giving the team and two profile-name settings. Archive to `build/ios/archive/Runner.xcarchive`. Verify the app and nested extension with `codesign --verify --deep --strict`. Export using `xcodebuild -exportArchive` with App Store Connect (`app-store-connect`) method and the exact bundle-ID/profile mapping into `build/ios/ipa/`. Verify the single exported `Runner.ipa` before retention. Delete temporary profiles, keychain files and define files in a scoped cleanup on success or failure.
-- The release lane retains the two artifacts privately using `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9`. Workflow does no store upload. TestFlight and Play testing are owner-controlled.
+- The owner's private release mirror retains the artifacts using `actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9`. Source verification runs in public BetaApp. The release workflow performs signing and retention only in its guarded private job. TestFlight and Play testing are owner-controlled.
 
 ## Metadata contract
 
@@ -179,6 +179,8 @@ if ($LASTEXITCODE -ne 0) { throw 'Unable to tag the verified task.' }
 
 Drive the exported ScannerApp using fixture capture/gallery/billing ports, and the real local file repository on device. Exercise both a QR image with multiple known results and durable duplicate handling before export, then entitlement loss. Run accessibility guidance tests at narrow and tablet widths, ordinary and enlarged text, both themes, reduced motion and visible focus. Keep runtime camera quality and screen-reader passes on physical devices in the launch checklist.
 
+On Windows, use the bootstrapped `.github/workflows/ios-native.yml` workflow with lane `ios-flow`. Stage only this task's files and follow the reviewed candidate push procedure in blueprint §10. Set `QRSCANNER_IOS_RUN_ID` after a successful run, then execute the same Verify command locally to match the run to this source before checkpointing.
+
 **Files**
 
 - `integration_test/scanner_flow_test.dart`
@@ -217,7 +219,7 @@ if ($LASTEXITCODE -ne 0) { throw 'Unable to tag the verified task.' }
 
 **Do**
 
-Create explicit Ubuntu Android and macOS iOS jobs using the pinned Flutter installer, clean-tree verification, an Android emulator and an iOS simulator. Pull requests receive no store secrets. Add separately approved workflow-dispatch signing jobs under the store-release environment. Keep signing/product accounts and upload manual release prerequisites. Add a no-credentials release self-test that exercises consistent file paths and refuses public release if settings are absent.
+Create explicit Ubuntu Android and macOS iOS jobs using the pinned Flutter installer, clean-tree verification, an Android emulator and an iOS simulator. Verification receives no store secrets. Add a separate workflow-dispatch release job named `sign` under the private mirror's `store-release` environment. Put `if: ${{ github.event.repository.private == true }}` directly below `  sign:` in `release.yml` so the job can start only in a private repository. The job may use a platform matrix. Keep signing/product accounts and store submission manual release prerequisites. Add a no-credentials release self-test that verifies consistent file paths and missing-setting preflight. The upload safety checks refer to store submission. Private GitHub artifact retention happens only within the guarded job.
 
 **Files**
 

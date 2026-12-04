@@ -1,4 +1,5 @@
-# Local build dependencies and generated Flutter files
+# Local Architect task progress and generated Flutter files
+/.architect/
 /.dart_tool/
 /build/
 /coverage/
@@ -10,7 +11,8 @@
 /.vscode/
 *.log
 /.DS_Store
-/blueprints/
+/blueprints/*
+!/blueprints/flutter-qr-scanner/
 /android/.gradle/
 /android/local.properties
 /android/key.properties

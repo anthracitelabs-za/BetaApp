@@ -12,7 +12,7 @@ The app boots on Android and SQLite persists offline records.
 
 ## Stack
 
-Flutter 3.50.1 with bundled Dart 3.14.0. Material and Dart/Pub packages are already resolved by the bootstrap. The tracked `pubspec.lock` governs transitive versions. Device checks use the dedicated AVD, with iOS checks delegated to the macOS lane. Run all task commands from the project root.
+Flutter 3.50.1 with bundled Dart 3.14.0. Material UI 1.12.0 and the other Dart packages are already resolved by the bootstrap. The tracked `pubspec.lock` governs transitive versions. Bootstrap records the root ignore rules before committing the scaffold and early iOS workflow. Run all task commands from the project root. For local progress use `$architect-next .architect/flutter-qr-scanner`.
 
 | Task | Command |
 |---|---|
@@ -92,11 +92,10 @@ if ($LASTEXITCODE -ne 0) { throw 'Unable to tag the verified task.' }
 
 ```dart
 import 'package:flutter/foundation.dart';
-import 'package:flutter/material.dart';
+import 'package:material_ui/material_ui.dart';
 
 void main() {
-  const fixtureMode =
-      kDebugMode && bool.fromEnvironment('QRSCANNER_TEST_MODE');
+  const fixtureMode = kDebugMode && bool.fromEnvironment('QRSCANNER_TEST_MODE');
   runApp(const ScannerApp(fixtureMode: fixtureMode));
 }
 
@@ -112,9 +111,7 @@ class ScannerApp extends StatelessWidget {
       title: 'Flutter QR Scanner',
       home: Scaffold(
         appBar: AppBar(title: const Text('Scanner')),
-        body: const SafeArea(
-          child: Center(child: Text('Camera preview')),
-        ),
+        body: const SafeArea(child: Center(child: Text('Camera preview'))),
       ),
     );
   }
@@ -124,8 +121,8 @@ class ScannerApp extends StatelessWidget {
 **`test/app_shell_test.dart`**
 
 ```dart
-import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:qrscanner/main.dart';
 
 void main() {
