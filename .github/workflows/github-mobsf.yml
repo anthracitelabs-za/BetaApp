@@ -2,6 +2,8 @@ name: GitHub - MobSF Security
 on:
   push:
     branches: [TESTING]
+    tags:
+      - 'v[0-9]*'
   schedule:
     - cron: '0 2 * * 1'
   workflow_dispatch:
@@ -11,7 +13,9 @@ permissions:
 jobs:
   build:
     name: Build APK
-    uses: ./.github/workflows/github-android.yml
+    uses: ./.github/workflows/github-ci.yml
+    with:
+      android_only: true
   mobsf:
     name: MobSF Static Security Analysis
     needs: build
