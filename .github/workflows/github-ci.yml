@@ -7,20 +7,12 @@ on:
   pull_request:
     branches: [main]
   workflow_dispatch:
-  workflow_call:
-    inputs:
-      android_only:
-        description: Build Android APK for the independent MobSF workflow
-        required: false
-        type: boolean
-        default: false
 
 permissions:
   contents: read
 
 jobs:
   dart:
-    if: inputs.android_only != true
     name: Dart Analysis and Tests
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -54,38 +46,8 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
-        with:
-          distribution: temurin
-          java-version: '21'
-      - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
-        with:
-          cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/TESTING' }}
-      - uses: ./.github/actions/github-flutter-setup
-      - name: SDK diagnostics
-        run: flutter doctor -v
-      - name: Build debug APK
-        run: flutter build apk --debug
-      - name: Android lint and native unit tests
-        working-directory: android
-        run: bash gradlew :app:lintDebug :app:testDebugUnitTest
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        with:
-          name: android-debug-apk
-          path: build/app/outputs/flutter-apk/app-debug.apk
-          retention-days: 14
-          if-no-files-found: error
-      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
-        if: always()
-        with:
-          name: android-reports
-          path: |
-            build/**/reports/lint-results*
-            build/**/test-results/**
-          retention-days: 14
-          if-no-files-found: warn
+      - uses: ./.github/actions/github-android-build
   ios:
-    if: inputs.android_only != true
     name: Swift and Xcode Build and Analyse
     runs-on: macos-26
     timeout-minutes: 45
@@ -141,7 +103,7 @@ jobs:
           retention-days: 14
           if-no-files-found: warn
   validate:
-    if: inputs.android_only != true && (github.ref_type == 'tag' || github.ref == 'refs/heads/TESTING')
+    if: (github.ref_type == 'tag' || github.ref == 'refs/heads/TESTING')
     name: Validate Release Configuration
     runs-on: ubuntu-24.04
     steps:
@@ -164,7 +126,7 @@ jobs:
           git merge-base --is-ancestor HEAD origin/main
   release-security:
     name: Verify independent MobSF release scan
-    if: inputs.android_only != true && github.ref_type == 'tag'
+    if: github.ref_type == 'tag'
     needs: validate
     runs-on: ubuntu-24.04
     timeout-minutes: 90
@@ -203,7 +165,7 @@ jobs:
           exit 1
   release:
     name: Create Draft GitHub Release
-    if: inputs.android_only != true && github.ref_type == 'tag'
+    if: github.ref_type == 'tag'
     needs: [validate, dart, android, ios, release-security]
     runs-on: ubuntu-24.04
     permissions:
