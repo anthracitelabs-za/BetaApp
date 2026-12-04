@@ -1,0 +1,52 @@
+name: iOS native verification
+
+on:
+  push:
+    branches:
+      - scanner-verify/ios-share/**
+      - scanner-verify/ios-flow/**
+
+permissions:
+  contents: read
+
+jobs:
+  ios-native:
+    name: iOS native verification
+    runs-on: macos-26
+    timeout-minutes: 25
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter
+        run: pwsh -NoProfile -File tool/install-flutter.ps1
+      - name: Restore the locked scaffold
+        run: pwsh -NoProfile -File tool/bootstrap.ps1
+      - name: Verify the embedded iOS share extension
+        if: startsWith(github.ref_name, 'scanner-verify/ios-share/')
+        run: pwsh -NoProfile -File tool/verify.ps1 -Check IosShare
+      - name: Boot an available iPhone simulator
+        if: startsWith(github.ref_name, 'scanner-verify/ios-flow/')
+        run: |
+          $devices = xcrun simctl list devices available --json | Out-String | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to enumerate iOS simulators.' }
+          $iphone = $devices.devices.PSObject.Properties |
+            Where-Object Name -Like '*SimRuntime.iOS-*' |
+            ForEach-Object Value |
+            Where-Object { $_.isAvailable -and $_.name -like 'iPhone*' } |
+            Select-Object -First 1
+          if (-not $iphone) { throw 'The runner has no compatible iPhone simulator.' }
+          if ($iphone.state -ne 'Booted') {
+            xcrun simctl boot $iphone.udid
+            if ($LASTEXITCODE -ne 0) { throw 'Unable to boot the iPhone simulator.' }
+          }
+          xcrun simctl bootstatus $iphone.udid -b
+          if ($LASTEXITCODE -ne 0) { throw 'The iPhone simulator did not reach readiness.' }
+      - name: Run the iOS device-flow suite
+        if: startsWith(github.ref_name, 'scanner-verify/ios-flow/')
+        run: pwsh -NoProfile -File tool/verify.ps1 -Check IosFlow
