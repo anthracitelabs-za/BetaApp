@@ -109,6 +109,8 @@ Local tests use fake store, clock and capture ports. The actual package install 
 
 ## Rules
 
+When editing a Dart file under `lib/`, read and follow `.agent/rules/flutter-hot-reload.md` for hot reload and hot restart.
+
 For native paths inspect platform config and permissions before changing Android or iOS adapters. For `lib/billing/` and native entitlement handling, use the existing store adapter, refresh logic and expiry contract. For `lib/data/`, `lib/library/`, `lib/batch/` and `lib/exchange/`, maintain the SQL transaction, credential filtering, export and import boundaries. For workflows and `tool/`, preserve clean checkout behavior and approval gates.
 
 ## Non-negotiable
