@@ -5,7 +5,11 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qrscanner/batch/batch_page.dart';
 import 'package:qrscanner/batch/batch_repository.dart';
+import 'package:qrscanner/billing/entitlement.dart';
+import 'package:qrscanner/billing/paywall_page.dart';
+import 'package:qrscanner/billing/store_adapter.dart';
 import 'package:qrscanner/create/qr_page.dart';
+import 'package:qrscanner/exchange/scan_exchange.dart';
 import 'package:qrscanner/library/library_page.dart';
 import 'package:qrscanner/library/library_repository.dart';
 import 'package:qrscanner/platform/share_inbox.dart';
@@ -27,11 +31,21 @@ class ScannerApp extends StatefulWidget {
     this.fixtureMode = false,
     this.cameraBuilder,
     this.library,
+    this.batches,
+    this.entitlement,
+    this.capturePort,
+    this.pickImage,
+    this.decodeImage,
   });
 
   final bool fixtureMode;
   final WidgetBuilder? cameraBuilder;
   final LibraryRepository? library;
+  final BatchRepository? batches;
+  final EntitlementController? entitlement;
+  final CapturePort Function()? capturePort;
+  final GalleryPick? pickImage;
+  final GalleryDecode? decodeImage;
 
   @override
   State<ScannerApp> createState() => _ScannerAppState();
@@ -39,7 +53,21 @@ class ScannerApp extends StatefulWidget {
 
 class _ScannerAppState extends State<ScannerApp> {
   late final _library = widget.library ?? LibraryRepository();
+  late final _batches = widget.batches ?? BatchRepository();
+  late final _entitlement =
+      widget.entitlement ?? EntitlementController(store: RevenueCatStore());
   LibraryPreferences _preferences = const LibraryPreferences();
+
+  bool get _fixtureShell =>
+      kDebugMode &&
+      widget.fixtureMode &&
+      widget.cameraBuilder == null &&
+      widget.capturePort == null &&
+      widget.entitlement == null;
+  bool get _gated =>
+      widget.entitlement != null ||
+      !(kDebugMode && (widget.fixtureMode || widget.cameraBuilder != null));
+  ValueListenable<bool>? get _access => _gated ? _entitlement : null;
 
   @override
   void initState() {
@@ -47,6 +75,18 @@ class _ScannerAppState extends State<ScannerApp> {
     if (widget.library != null ||
         (!widget.fixtureMode && widget.cameraBuilder == null)) {
       unawaited(_restorePreferences());
+    }
+    if (_gated) unawaited(_entitlement.start());
+    if (widget.cameraBuilder == null && !widget.fixtureMode) {
+      unawaited(_pruneExports());
+    }
+  }
+
+  Future<void> _pruneExports() async {
+    try {
+      await ScanExchange().pruneExports();
+    } catch (_) {
+      // The next export also retries cleanup if storage is unavailable.
     }
   }
 
@@ -63,14 +103,36 @@ class _ScannerAppState extends State<ScannerApp> {
   }
 
   @override
+  void dispose() {
+    if (_gated && widget.entitlement == null) {
+      final store = _entitlement.store;
+      _entitlement.dispose();
+      if (store is RevenueCatStore) store.dispose();
+    }
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    Widget scannerHome(GalleryDecode? decodeImage) => _ScannerHome(
+      cameraBuilder: widget.cameraBuilder,
+      library: _library,
+      batches: _batches,
+      preferences: _preferences,
+      onPreferences: _applyPreferences,
+      access: _access,
+      paywall: _gated ? () => PaywallPage(entitlement: _entitlement) : null,
+      capturePort: widget.capturePort,
+      pickImage: widget.pickImage,
+      decodeImage: decodeImage,
+    );
     return MaterialApp(
       debugShowCheckedModeBanner: false,
       title: 'Flutter QR Scanner',
       theme: scannerTheme(Brightness.light, _preferences.accent),
       darkTheme: scannerTheme(Brightness.dark, _preferences.accent),
       themeMode: scannerThemeMode(_preferences.appearance),
-      home: widget.fixtureMode
+      home: _fixtureShell
           ? Scaffold(
               appBar: AppBar(title: const Text('Scanner')),
               body: const SafeArea(
@@ -81,17 +143,12 @@ class _ScannerAppState extends State<ScannerApp> {
               TargetPlatform.android ||
               TargetPlatform.iOS => _SharedScannerHome(
                 platform: defaultTargetPlatform,
-                cameraBuilder: widget.cameraBuilder,
+                scannerHome: scannerHome,
                 library: _library,
-                preferences: _preferences,
-                onPreferences: _applyPreferences,
+                decodeImage: widget.decodeImage,
+                access: _access,
               ),
-              _ => _ScannerHome(
-                cameraBuilder: widget.cameraBuilder,
-                library: _library,
-                preferences: _preferences,
-                onPreferences: _applyPreferences,
-              ),
+              _ => scannerHome(widget.decodeImage),
             },
     );
   }
@@ -100,17 +157,27 @@ class _ScannerAppState extends State<ScannerApp> {
 class _ScannerHome extends StatefulWidget {
   const _ScannerHome({
     this.cameraBuilder,
+    this.capturePort,
+    this.pickImage,
     this.decodeImage,
     required this.library,
+    required this.batches,
     required this.preferences,
     required this.onPreferences,
+    required this.access,
+    required this.paywall,
   });
 
   final WidgetBuilder? cameraBuilder;
+  final CapturePort Function()? capturePort;
+  final GalleryPick? pickImage;
   final GalleryDecode? decodeImage;
   final LibraryRepository library;
+  final BatchRepository batches;
   final LibraryPreferences preferences;
   final ValueChanged<LibraryPreferences> onPreferences;
+  final ValueListenable<bool>? access;
+  final Widget Function()? paywall;
 
   @override
   State<_ScannerHome> createState() => _ScannerHomeState();
@@ -118,19 +185,43 @@ class _ScannerHome extends StatefulWidget {
 
 class _ScannerHomeState extends State<_ScannerHome> {
   bool _openingPage = false;
+  bool get _allowed => widget.access?.value ?? true;
 
-  Future<void> _open(Widget page) async {
-    if (_openingPage) return;
+  Future<void> _open(Widget page, {bool requiresAccess = false}) async {
+    if (_openingPage || (requiresAccess && !_allowed)) return;
     setState(() => _openingPage = true);
     try {
-      await Navigator.of(context)
-          .push<void>(MaterialPageRoute(builder: (_) => page));
+      await Navigator.of(context).push<void>(
+        MaterialPageRoute(
+          builder: (_) {
+            final access = widget.access;
+            if (requiresAccess && access != null) {
+              return ValueListenableBuilder(
+                valueListenable: access,
+                builder: (_, allowed, child) => allowed
+                    ? child!
+                    : Scaffold(
+                        appBar: AppBar(
+                          title: const Text('Full access required'),
+                        ),
+                        body: const Center(
+                          child: Text('Open Subscription to restore access.'),
+                        ),
+                      ),
+                child: page,
+              );
+            }
+            return page;
+          },
+        ),
+      );
     } finally {
       if (mounted) setState(() => _openingPage = false);
     }
   }
 
   Future<void> _recordScan(Capture capture) async {
+    if (!_allowed) return;
     try {
       await widget.library.recordCamera(capture);
     } catch (_) {
@@ -144,40 +235,73 @@ class _ScannerHomeState extends State<_ScannerHome> {
 
   @override
   Widget build(BuildContext context) {
+    if (widget.access case final access?) {
+      return ValueListenableBuilder(
+        valueListenable: access,
+        builder: (context, allowed, _) => _buildHome(context, allowed),
+      );
+    }
+    return _buildHome(context, true);
+  }
+
+  Widget _buildHome(BuildContext context, bool allowed) {
     return Scaffold(
       // Unmount the capture view while another route is open.
       body: _openingPage
           ? const SizedBox.shrink()
-          : widget.cameraBuilder?.call(context) ??
-                CameraPage(
+          : allowed
+          ? widget.cameraBuilder?.call(context) ??
+                _ScannerCamera(
+                  capturePort: widget.capturePort,
                   onCapture: (capture) => unawaited(_recordScan(capture)),
+                  pickImage: widget.pickImage,
                   decodeImage: widget.decodeImage,
-                ),
+                )
+          : _lockedScanner(),
       bottomNavigationBar: SafeArea(
         child: Padding(
           padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.end,
+          child: Wrap(
+            alignment: WrapAlignment.end,
             children: [
               IconButton(
                 tooltip: 'Create QR code',
                 icon: const Icon(Icons.qr_code),
-                onPressed: _openingPage ? null : () => _open(const QrPage()),
+                onPressed: _openingPage || !allowed
+                    ? null
+                    : () => _open(const QrPage(), requiresAccess: true),
               ),
               IconButton(
                 tooltip: 'Library',
                 icon: const Icon(Icons.history),
                 onPressed: _openingPage
                     ? null
-                    : () => _open(LibraryPage(repository: widget.library)),
+                    : () => _open(
+                        LibraryPage(
+                          repository: widget.library,
+                          access: widget.access,
+                        ),
+                      ),
               ),
               IconButton(
                 tooltip: 'Batches',
                 icon: const Icon(Icons.inventory_2_outlined),
                 onPressed: _openingPage
                     ? null
-                    : () => _open(BatchPage(repository: BatchRepository())),
+                    : () => _open(
+                        BatchPage(
+                          repository: widget.batches,
+                          access: widget.access,
+                          capturePort: widget.capturePort,
+                        ),
+                      ),
               ),
+              if (widget.paywall case final paywall?)
+                IconButton(
+                  tooltip: 'Subscription',
+                  icon: const Icon(Icons.workspace_premium_outlined),
+                  onPressed: _openingPage ? null : () => _open(paywall()),
+                ),
               IconButton(
                 tooltip: 'Settings',
                 icon: const Icon(Icons.settings_outlined),
@@ -197,22 +321,78 @@ class _ScannerHomeState extends State<_ScannerHome> {
       ),
     );
   }
+
+  Widget _lockedScanner() => Scaffold(
+    appBar: AppBar(title: const Text('Scanner')),
+    body: SafeArea(
+      child: Center(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Text(
+                'Full access is required to scan and create codes.',
+                textAlign: TextAlign.center,
+              ),
+              if (widget.paywall case final paywall?) ...[
+                const SizedBox(height: 16),
+                FilledButton(
+                  onPressed: () => _open(paywall()),
+                  child: const Text('View plans'),
+                ),
+              ],
+            ],
+          ),
+        ),
+      ),
+    ),
+  );
+}
+
+class _ScannerCamera extends StatefulWidget {
+  const _ScannerCamera({
+    required this.capturePort,
+    required this.onCapture,
+    required this.pickImage,
+    required this.decodeImage,
+  });
+
+  final CapturePort Function()? capturePort;
+  final ValueChanged<Capture> onCapture;
+  final GalleryPick? pickImage;
+  final GalleryDecode? decodeImage;
+
+  @override
+  State<_ScannerCamera> createState() => _ScannerCameraState();
+}
+
+class _ScannerCameraState extends State<_ScannerCamera> {
+  late final _port = widget.capturePort?.call();
+
+  @override
+  Widget build(BuildContext context) => CameraPage(
+    capturePort: _port,
+    onCapture: widget.onCapture,
+    pickImage: widget.pickImage,
+    decodeImage: widget.decodeImage,
+  );
 }
 
 class _SharedScannerHome extends StatefulWidget {
   const _SharedScannerHome({
     required this.platform,
-    this.cameraBuilder,
+    required this.scannerHome,
     required this.library,
-    required this.preferences,
-    required this.onPreferences,
+    required this.decodeImage,
+    required this.access,
   });
 
   final TargetPlatform platform;
-  final WidgetBuilder? cameraBuilder;
+  final Widget Function(GalleryDecode?) scannerHome;
   final LibraryRepository library;
-  final LibraryPreferences preferences;
-  final ValueChanged<LibraryPreferences> onPreferences;
+  final GalleryDecode? decodeImage;
+  final ValueListenable<bool>? access;
 
   @override
   State<_SharedScannerHome> createState() => _SharedScannerHomeState();
@@ -221,10 +401,12 @@ class _SharedScannerHome extends StatefulWidget {
 class _SharedScannerHomeState extends State<_SharedScannerHome>
     with WidgetsBindingObserver {
   final _gallery = GalleryDecoder();
+  late final _decodeImage = widget.decodeImage ?? _gallery.decode;
   late final _inbox = ShareInbox(
-    decodeImage: _gallery.decode,
+    decodeImage: _decodeImage,
     onCaptures: _showCaptures,
     onFailure: _showImportFailure,
+    access: () => _allowed,
   );
   final _previewedIosResults = <String>{};
   final _originKeys = <Capture, String>{};
@@ -234,10 +416,14 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
   Capture? _selected;
 
   bool get _isAndroid => widget.platform == TargetPlatform.android;
+  bool get _allowed => widget.access?.value ?? true;
+  late bool _previousAccess;
 
   @override
   void initState() {
     super.initState();
+    _previousAccess = _allowed;
+    widget.access?.addListener(_accessChanged);
     WidgetsBinding.instance.addObserver(this);
     if (_isAndroid) {
       androidShareChannel.setMethodCallHandler((call) async {
@@ -249,12 +435,20 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
     });
   }
 
+  void _accessChanged() {
+    final allowed = _allowed;
+    if (_previousAccess == allowed || !mounted) return;
+    setState(() => _previousAccess = allowed);
+    if (allowed) unawaited(_drainInbox());
+  }
+
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) unawaited(_drainInbox());
   }
 
   Future<void> _drainInbox() async {
+    if (!_allowed || !mounted) return;
     try {
       if (_isAndroid) {
         await _inbox.drain();
@@ -272,7 +466,7 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
     final results = await IosShareInbox.readPending(
       onInvalid: () => _showImportFailure(ShareImportFailure.decodeFailed),
     );
-    if (!mounted) return;
+    if (!mounted || !_allowed) return;
     final captures = <Capture>[];
     for (final result in results) {
       if (!_previewedIosResults.add(result.eventKey)) continue;
@@ -327,7 +521,7 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
   }
 
   Future<void> _saveShared(Capture capture) async {
-    if (!_saving.add(capture)) return;
+    if (!_allowed || !_saving.add(capture)) return;
     setState(() {});
     try {
       final saved = await widget.library.saveExplicit(
@@ -351,6 +545,7 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
 
   @override
   void dispose() {
+    widget.access?.removeListener(_accessChanged);
     WidgetsBinding.instance.removeObserver(this);
     if (_isAndroid) androidShareChannel.setMethodCallHandler(null);
     super.dispose();
@@ -359,14 +554,8 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
   @override
   Widget build(BuildContext context) {
     final captures = _captures;
-    if (captures == null) {
-      return _ScannerHome(
-        cameraBuilder: widget.cameraBuilder,
-        decodeImage: _gallery.decode,
-        library: widget.library,
-        preferences: widget.preferences,
-        onPreferences: widget.onPreferences,
-      );
+    if (captures == null || !_allowed) {
+      return widget.scannerHome(_decodeImage);
     }
 
     final selected = _selected;
