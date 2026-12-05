@@ -95,6 +95,48 @@ void main() {
     });
   });
 
+  test('honors explicit calendar duration', () async {
+    final result = payload(
+      'BEGIN:VEVENT\n'
+      'DTSTART:20261207T090000Z\n'
+      'DURATION:PT3H\n'
+      'SUMMARY:Meeting\n'
+      'END:VEVENT',
+    );
+    expect(actions.choiceFor(result), ActionChoice.calendar);
+    expect(
+      await actions.perform(result, ActionChoice.calendar),
+      ActionStatus.completed,
+    );
+    final request = calls.single.arguments as Map<Object?, Object?>;
+    final args = request['args'] as Map<Object?, Object?>;
+    expect(args['startMillis'], DateTime.utc(2026, 12, 7, 9).millisecondsSinceEpoch);
+    expect(args['endMillis'], DateTime.utc(2026, 12, 7, 12).millisecondsSinceEpoch);
+  });
+
+  test('does not invent a timed calendar end', () async {
+    const raw = 'BEGIN:VEVENT\nDTSTART:20261207T090000Z\nEND:VEVENT';
+    final result = payload(raw);
+    expect(result.raw, raw);
+    expect(actions.choiceFor(result), isNull);
+    expect(
+      await actions.perform(result, ActionChoice.calendar),
+      ActionStatus.unsupported,
+    );
+    expect(calls, isEmpty);
+  });
+
+  test('rejects conflicting calendar end and duration', () {
+    final result = payload(
+      'BEGIN:VEVENT\n'
+      'DTSTART:20261207T090000Z\n'
+      'DTEND:20261207T100000Z\n'
+      'DURATION:PT3H\n'
+      'END:VEVENT',
+    );
+    expect(actions.choiceFor(result), isNull);
+  });
+
   test('encodes product, ISBN, and coupon lookups in the query only', () async {
     final lookups = [
       (
