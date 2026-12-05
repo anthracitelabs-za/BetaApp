@@ -164,7 +164,7 @@ class AndroidShareInboxTest {
     }
 
     @Test
-    fun unknownLengthCopyRejectsOversizedFileAndCleansPartial() {
+    fun oversizedCopyIsRejectedAndCleansPartial() {
         val big = File(directory, "large.png")
         java.io.RandomAccessFile(big, "rw").use { it.setLength(10L * 1024 * 1024 + 1) }
         val reader = AndroidShareInbox(providerTimeoutMillis = 10_000) { _, _, _ -> asset(big) }

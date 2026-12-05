@@ -1,0 +1,43 @@
+name: Android share verification
+
+on:
+  pull_request:
+    branches:
+      - main
+  push:
+    branches:
+      - main
+
+permissions:
+  contents: read
+
+concurrency:
+  group: android-share-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  native-share:
+    name: Android share regression tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter
+        run: pwsh -NoProfile -File tool/install-flutter.ps1
+      - name: Restore locked dependencies
+        run: pwsh -NoProfile -File tool/bootstrap.ps1
+      - name: Build Android debug APK
+        run: |
+          flutter build apk --debug --dart-define=QRSCANNER_TEST_MODE=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test native inbox
+        working-directory: android
+        run: |
+          ./gradlew :app:testDebugUnitTest --tests dev.scanner.qrscanner.AndroidShareInboxTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
