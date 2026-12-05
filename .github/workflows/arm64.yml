@@ -1,0 +1,94 @@
+name: TESTING - ARM64 Release APK
+
+on:
+  push:
+    branches: [TESTING]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: testing-arm64-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  arm64:
+    name: Build ARM64 Release APK
+    if: github.ref == 'refs/heads/TESTING'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+
+    env:
+      APK: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+
+      - name: Setup Java
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
+
+      - name: Setup Flutter
+        uses: ./.github/actions/github-flutter-setup
+
+      - name: Build ARM64 release
+        run: |
+          flutter build apk \
+            --release \
+            --target-platform android-arm64 \
+            --split-per-abi
+
+      - name: Verify APK contents
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          test -f "$APK"
+
+          CONTENTS=$(unzip -Z1 "$APK")
+
+          ABIS=$(printf '%s\n' "$CONTENTS" |
+            awk -F/ '$1 == "lib" && $3 ~ /\.so$/ {print $2}' |
+            sort -u)
+
+          if [[ "$ABIS" != "arm64-v8a" ]]; then
+            echo "::error::Unexpected APK architectures: $ABIS"
+            exit 1
+          fi
+
+          if grep -Ei 'libVkLayer|kernel_blob\.bin' <<< "$CONTENTS"; then
+            echo "::error::Debug components detected"
+            exit 1
+          fi
+
+          echo "ARM64 release APK verified."
+
+      - name: Report APK size
+        shell: bash
+        run: |
+          SIZE=$(du -h "$APK" | cut -f1)
+
+          echo "## ARM64 Release APK" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Architecture: arm64-v8a" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Build mode: Release" >> "$GITHUB_STEP_SUMMARY"
+          echo "- APK size: $SIZE" >> "$GITHUB_STEP_SUMMARY"
+
+          sha256sum "$APK"
+
+      - name: Upload ARM64 APK
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: BetaApp-arm64-v8a-release
+          path: ${{ env.APK }}
+          compression-level: 0
+          retention-days: 14
+          if-no-files-found: error
