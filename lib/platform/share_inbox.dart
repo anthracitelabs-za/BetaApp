@@ -5,7 +5,8 @@ import 'package:path/path.dart' as path;
 import 'package:qrscanner/scanner/capture_port.dart';
 import 'package:qrscanner/scanner/gallery_decoder.dart';
 
-const androidShareChannel = MethodChannel('dev.scanner.qrscanner/share');
+const _shareChannel = MethodChannel('dev.scanner.qrscanner/share');
+const androidShareChannel = _shareChannel;
 
 enum ShareImportFailure {
   unsupportedScheme,
@@ -94,5 +95,96 @@ class ShareInbox {
         GalleryFailure.decodeFailed => ShareImportFailure.decodeFailed,
       });
     }
+  }
+}
+
+class IosSharedResult {
+  const IosSharedResult._(this.eventKey, this.captures);
+
+  final String eventKey;
+  final List<Capture> captures;
+}
+
+class IosShareInbox {
+  IosShareInbox({
+    required Future<void> Function(IosSharedResult) recordReceipt,
+    MethodChannel channel = _shareChannel,
+  }) : _recordReceipt = recordReceipt,
+       _channel = channel;
+
+  final Future<void> Function(IosSharedResult) _recordReceipt;
+  final MethodChannel _channel;
+  Future<void> _pending = Future<void>.value();
+
+  Future<void> drain() {
+    final run = _pending.then((_) => _drainOnce());
+    _pending = run.then<void>((_) {}, onError: (Object _, StackTrace _) {});
+    return run;
+  }
+
+  Future<void> _drainOnce() async {
+    final tickets = await _channel.invokeListMethod<Object?>(
+      'takeSharedResults',
+    );
+    final acknowledged = <String>{};
+    for (final ticket in tickets ?? const <Object?>[]) {
+      final result = _readResult(ticket);
+      if (acknowledged.contains(result.eventKey)) continue;
+      // The receiver commits an idempotent receipt before native cleanup.
+      await _recordReceipt(result);
+      final reply = await _channel.invokeMethod<bool>('acknowledgeShare', {
+        'eventKey': result.eventKey,
+      });
+      if (reply == null) {
+        throw PlatformException(code: 'missingAcknowledgement');
+      }
+      acknowledged.add(result.eventKey);
+    }
+  }
+
+  static IosSharedResult _readResult(Object? ticket) {
+    if (ticket
+        case {
+          'eventKey': final String key,
+          'captures': final List<Object?> captures,
+        }
+        when key.isNotEmpty && captures.isNotEmpty) {
+      return IosSharedResult._(
+        key,
+        List<Capture>.unmodifiable(captures.map(_readCapture)),
+      );
+    }
+    throw PlatformException(code: 'invalidSharedResult');
+  }
+
+  static Capture _readCapture(Object? capture) {
+    if (capture
+        case {
+          'raw': final String raw,
+          'format': final String format,
+          'left': final num left,
+          'top': final num top,
+          'right': final num right,
+          'bottom': final num bottom,
+        }
+        when raw.isNotEmpty &&
+            format.isNotEmpty &&
+            !raw.trimLeft().toUpperCase().startsWith('WIFI:') &&
+            0 <= left &&
+            left <= right &&
+            right <= 1 &&
+            0 <= top &&
+            top <= bottom &&
+            bottom <= 1) {
+      return Capture(
+        raw: raw,
+        format: format,
+        left: left.toDouble(),
+        top: top.toDouble(),
+        right: right.toDouble(),
+        bottom: bottom.toDouble(),
+      );
+    }
+    throw PlatformException(code: 'invalidSharedCapture');
   }
 }
