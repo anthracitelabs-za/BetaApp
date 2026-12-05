@@ -150,7 +150,9 @@ class IosShareInbox {
     required void Function() onInvalid,
     MethodChannel channel = _shareChannel,
   }) async {
-    final tickets = await channel.invokeListMethod<Object?>('takeSharedResults');
+    final tickets = await channel.invokeListMethod<Object?>(
+      'takeSharedResults',
+    );
     final results = <IosSharedResult>[];
     for (final ticket in tickets ?? const <Object?>[]) {
       try {
