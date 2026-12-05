@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qrscanner/create/qr_page.dart';
 import 'package:qrscanner/platform/share_inbox.dart';
 import 'package:qrscanner/scanner/camera_page.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
@@ -39,8 +40,57 @@ class ScannerApp extends StatelessWidget {
                 platform: defaultTargetPlatform,
                 cameraBuilder: cameraBuilder,
               ),
-              _ => cameraBuilder?.call(context) ?? const CameraPage(),
+              _ => _ScannerHome(cameraBuilder: cameraBuilder),
             },
+    );
+  }
+}
+
+class _ScannerHome extends StatefulWidget {
+  const _ScannerHome({this.cameraBuilder, this.decodeImage});
+
+  final WidgetBuilder? cameraBuilder;
+  final GalleryDecode? decodeImage;
+
+  @override
+  State<_ScannerHome> createState() => _ScannerHomeState();
+}
+
+class _ScannerHomeState extends State<_ScannerHome> {
+  bool _creating = false;
+
+  Future<void> _createCode() async {
+    setState(() => _creating = true);
+    try {
+      await Navigator.of(context)
+          .push<void>(MaterialPageRoute(builder: (_) => const QrPage()));
+    } finally {
+      if (mounted) setState(() => _creating = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      // Unmount the capture view while the creation route is open.
+      body: _creating
+          ? const SizedBox.shrink()
+          : widget.cameraBuilder?.call(context) ??
+                CameraPage(decodeImage: widget.decodeImage),
+      bottomNavigationBar: SafeArea(
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+          child: Align(
+            alignment: AlignmentDirectional.centerEnd,
+            heightFactor: 1,
+            child: IconButton(
+              tooltip: 'Create QR code',
+              icon: const Icon(Icons.qr_code),
+              onPressed: _creating ? null : _createCode,
+            ),
+          ),
+        ),
+      ),
     );
   }
 }
@@ -166,8 +216,10 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
   Widget build(BuildContext context) {
     final captures = _captures;
     if (captures == null) {
-      return widget.cameraBuilder?.call(context) ??
-          CameraPage(decodeImage: _gallery.decode);
+      return _ScannerHome(
+        cameraBuilder: widget.cameraBuilder,
+        decodeImage: _gallery.decode,
+      );
     }
 
     final selected = _selected;
