@@ -1,7 +1,6 @@
 """Regression fixtures for the APK backup-policy verifier."""
 import subprocess
 import sys
-import tempfile
 import unittest
 from pathlib import Path
 
@@ -28,13 +27,11 @@ class BackupPolicyTest(unittest.TestCase):
         </manifest>'''
         legacy = f'<full-backup-content>{exclusions}</full-backup-content>'
         extraction = f'<data-extraction-rules><cloud-backup>{EXCLUSIONS}</cloud-backup><device-transfer>{EXCLUSIONS}</device-transfer></data-extraction-rules>'
-        with tempfile.TemporaryDirectory() as directory:
-            paths = []
-            for index, data in enumerate([manifest, legacy, extraction, table]):
-                file = Path(directory) / str(index)
-                file.write_text(data, encoding='utf-8')
-                paths.append(str(file))
-            return subprocess.run([sys.executable, str(SCRIPT), *paths], capture_output=True, text=True)
+        return subprocess.run(
+            [sys.executable, str(SCRIPT)],
+            input="\0".join([manifest, legacy, extraction, table]),
+            capture_output=True, text=True,
+        )
 
     def test_compiled_references(self):
         result = self.verify()
@@ -57,6 +54,21 @@ class BackupPolicyTest(unittest.TestCase):
 
     def test_missing_exclusion_rejected(self):
         self.assertNotEqual(self.verify(exclusions=EXCLUSIONS.replace('<exclude domain="database" path="."/>', '')).returncode, 0)
+
+    def test_path_arguments_rejected(self):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), '../../etc/passwd'],
+            input='', capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn('not file arguments', result.stderr)
+
+    def test_incomplete_input_rejected(self):
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT)], input='incomplete',
+            capture_output=True, text=True,
+        )
+        self.assertNotEqual(result.returncode, 0)
 
     def test_enabled_backup_rejected(self):
         self.assertNotEqual(self.verify(allow_backup='true').returncode, 0)

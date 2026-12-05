@@ -2,7 +2,6 @@
 
 import re
 import sys
-from pathlib import Path
 import xml.etree.ElementTree as ET
 
 ANDROID = "{http://schemas.android.com/apk/res/android}"
@@ -51,9 +50,14 @@ def verify_resource(application, attribute, name, table):
     require(value in allowed, "Unexpected compiled resource for " + attribute + ": " + value)
 
 
-require(len(sys.argv) == 5, "Expected manifest, legacy rules, extraction rules and resource table")
-manifest, legacy, extraction = [ET.parse(path).getroot() for path in sys.argv[1:4]]
-table = Path(sys.argv[4]).read_text(encoding="utf-8")
+require(len(sys.argv) == 1, "Read decoded APK metadata from standard input, not file arguments")
+limit = 16 * 1024 * 1024
+data = sys.stdin.buffer.read(limit + 1)
+require(len(data) <= limit, "Decoded APK metadata is too large")
+parts = data.split(b"\0")
+require(len(parts) == 4, "Expected manifest, legacy rules, extraction rules and resource table")
+manifest, legacy, extraction = [ET.fromstring(part) for part in parts[:3]]
+table = parts[3].decode("utf-8")
 application = manifest.find("application")
 require(application is not None, "Missing application")
 require(application.get(ANDROID + "allowBackup") == "false", "Backup is enabled")
