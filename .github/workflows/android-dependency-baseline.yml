@@ -1,15 +1,6 @@
 name: Android dependency baseline (review only)
 
 on:
-  push:
-    branches:
-      - fix/final-remediation
-    paths:
-      - '.github/workflows/android-dependency-baseline.yml'
-      - 'android/**'
-      - 'third_party/image_picker_android/**'
-      - 'pubspec.lock'
-      - 'tool/ci-maven-central.init.gradle'
   workflow_dispatch:
 
 permissions:
