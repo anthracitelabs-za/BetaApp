@@ -245,8 +245,22 @@ void main() {
         {
           'eventKey': 'synthetic-result',
           'captures': [
-            {'raw': url, 'format': 'qrCode'},
-            {'raw': '00012345', 'format': 'ean8'},
+            {
+              'raw': url,
+              'format': 'qrCode',
+              'left': 0.1,
+              'top': 0.1,
+              'right': 0.4,
+              'bottom': 0.4,
+            },
+            {
+              'raw': '00012345',
+              'format': 'ean8',
+              'left': 0.5,
+              'top': 0.5,
+              'right': 0.9,
+              'bottom': 0.9,
+            },
           ],
         },
       ];

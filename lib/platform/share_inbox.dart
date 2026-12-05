@@ -108,11 +108,14 @@ class IosSharedResult {
 class IosShareInbox {
   IosShareInbox({
     required Future<void> Function(IosSharedResult) recordReceipt,
+    required void Function() onFailure,
     MethodChannel channel = _shareChannel,
   }) : _recordReceipt = recordReceipt,
+       _onFailure = onFailure,
        _channel = channel;
 
   final Future<void> Function(IosSharedResult) _recordReceipt;
+  final void Function() _onFailure;
   final MethodChannel _channel;
   Future<void> _pending = Future<void>.value();
 
@@ -123,23 +126,39 @@ class IosShareInbox {
   }
 
   Future<void> _drainOnce() async {
-    final tickets = await _channel.invokeListMethod<Object?>(
-      'takeSharedResults',
-    );
+    final results = await readPending(channel: _channel, onInvalid: _onFailure);
     final acknowledged = <String>{};
-    for (final ticket in tickets ?? const <Object?>[]) {
-      final result = _readResult(ticket);
+    for (final result in results) {
       if (acknowledged.contains(result.eventKey)) continue;
-      // The receiver commits an idempotent receipt before native cleanup.
-      await _recordReceipt(result);
-      final reply = await _channel.invokeMethod<bool>('acknowledgeShare', {
-        'eventKey': result.eventKey,
-      });
-      if (reply == null) {
-        throw PlatformException(code: 'missingAcknowledgement');
+      try {
+        await _recordReceipt(result);
+        final reply = await _channel.invokeMethod<bool>('acknowledgeShare', {
+          'eventKey': result.eventKey,
+        });
+        if (reply == null) {
+          throw PlatformException(code: 'missingAcknowledgement');
+        }
+        acknowledged.add(result.eventKey);
+      } on Object {
+        _onFailure();
       }
-      acknowledged.add(result.eventKey);
     }
+  }
+
+  static Future<List<IosSharedResult>> readPending({
+    required void Function() onInvalid,
+    MethodChannel channel = _shareChannel,
+  }) async {
+    final tickets = await channel.invokeListMethod<Object?>('takeSharedResults');
+    final results = <IosSharedResult>[];
+    for (final ticket in tickets ?? const <Object?>[]) {
+      try {
+        results.add(_readResult(ticket));
+      } on PlatformException {
+        onInvalid();
+      }
+    }
+    return List<IosSharedResult>.unmodifiable(results);
   }
 
   static IosSharedResult _readResult(Object? ticket) {

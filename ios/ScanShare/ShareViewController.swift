@@ -12,6 +12,54 @@ struct SharedCode: Codable, Hashable {
         let ignored = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
         return !raw.trimmingCharacters(in: ignored).uppercased().hasPrefix("WIFI:")
     }
+    var clipboardText: String? {
+        if canSave { return raw }
+        let ignored = CharacterSet.whitespacesAndNewlines
+            .union(CharacterSet(charactersIn: "\u{FEFF}"))
+        let value = raw.trimmingCharacters(in: ignored)
+        guard value.uppercased().hasPrefix("WIFI:") else { return nil }
+        let body = String(value.dropFirst(5))
+        guard body.hasSuffix(";;") else { return nil }
+        var fields: [String: String] = [:]
+        var field = ""
+        var escaped = false
+        for character in body.dropLast() {
+            if escaped {
+                guard "\\;,\":".contains(character) else { return nil }
+                field.append(character)
+                escaped = false
+            } else if character == "\\" {
+                escaped = true
+            } else if character == ";" {
+                guard let separator = field.firstIndex(of: ":"),
+                      separator != field.startIndex else { return nil }
+                let key = String(field[..<separator]).uppercased()
+                guard fields[key] == nil else { return nil }
+                fields[key] = String(field[field.index(after: separator)...])
+                field = ""
+            } else {
+                field.append(character)
+            }
+        }
+        guard !escaped, field.isEmpty,
+              fields.keys.allSatisfy({ ["S", "T", "P", "H"].contains($0) }),
+              let ssid = fields["S"], !ssid.isEmpty,
+              ssid.rangeOfCharacter(from: .controlCharacters) == nil else {
+            return nil
+        }
+        let security = (fields["T"] ?? "nopass").uppercased()
+        let password = fields["P"] ?? ""
+        let hidden = (fields["H"] ?? "false").lowercased()
+        guard ["NOPASS", "WEP", "WPA", "WPA2", "WPA3", "SAE"].contains(security),
+              ["true", "false"].contains(hidden),
+              password.rangeOfCharacter(from: .controlCharacters) == nil else {
+            return nil
+        }
+        guard security == "NOPASS" ? password.isEmpty : !password.isEmpty else {
+            return nil
+        }
+        return ssid
+    }
 }
 
 #if !canImport(UIKit) || SCAN_SHARE_EXTENSION
@@ -378,7 +426,7 @@ final class ShareViewController: UIViewController {
         let savable = codes.filter(\.canSave)
         status.text = [
             skipped > 0 ? "Some images could not be scanned." : nil,
-            savable.count < codes.count ? "Wi-Fi codes can be copied here and are excluded from saved results." : nil,
+            savable.count < codes.count ? "Wi-Fi network names can be copied. Wi-Fi codes are excluded from saved results." : nil,
         ].compactMap { $0 }.joined(separator: "\n")
         status.isHidden = status.text?.isEmpty == true
         for (index, code) in codes.enumerated() {
@@ -388,13 +436,23 @@ final class ShareViewController: UIViewController {
             label.adjustsFontForContentSizeCategory = true
             label.numberOfLines = 0
             results.addArrangedSubview(label)
-            let copy = UIButton(type: .system)
-            configure(copy, title: "Copy")
-            copy.accessibilityLabel = "Copy result \(index + 1)"
-            copy.addAction(UIAction { _ in
-                UIPasteboard.general.setItems([["public.utf8-plain-text": code.raw]], options: [.localOnly: true])
-            }, for: .touchUpInside)
-            results.addArrangedSubview(copy)
+            if let clipboardText = code.clipboardText {
+                let copy = UIButton(type: .system)
+                configure(copy, title: code.canSave ? "Copy" : "Copy network name")
+                copy.accessibilityLabel = code.canSave
+                    ? "Copy result \(index + 1)"
+                    : "Copy network name \(index + 1)"
+                copy.addAction(UIAction { _ in
+                    UIPasteboard.general.setItems(
+                        [["public.utf8-plain-text": clipboardText]],
+                        options: [
+                            .localOnly: true,
+                            .expirationDate: Date().addingTimeInterval(120),
+                        ]
+                    )
+                }, for: .touchUpInside)
+                results.addArrangedSubview(copy)
+            }
         }
         guard !savable.isEmpty else { return }
         envelope = SharedResultEnvelope(
