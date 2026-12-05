@@ -45,16 +45,14 @@ jobs:
       - name: Boot the designated emulator
         run: pwsh -NoProfile -File tool/start-emulator.ps1
       - name: Verify Android boot and device flow
+        env:
+          GRADLE_USER_HOME: ${{ runner.temp }}/betaapp-gradle
         run: |
-          pwsh -NoProfile -File tool/verify.ps1 -Check Android 2>&1 | Tee-Object -Variable verificationOutput
-          $verificationExit = $LASTEXITCODE
-          if ($verificationExit -ne 0 -and ($verificationOutput -join [char]10) -match 'repo\.maven\.apache\.org[^\r\n]*Received status code 429\b') {
-            Write-Host 'Maven Central rate-limited Gradle. Retrying once after 45 seconds.'
-            Start-Sleep -Seconds 45
-            pwsh -NoProfile -File tool/verify.ps1 -Check Android
-            exit $LASTEXITCODE
-          }
-          exit $verificationExit
+          $init = Join-Path $env:GRADLE_USER_HOME 'init.d'
+          New-Item -Path $init -ItemType Directory -Force | Out-Null
+          Copy-Item -LiteralPath 'tool/ci-maven-central.init.gradle' -Destination $init
+          pwsh -NoProfile -File tool/verify.ps1 -Check Android
+          exit $LASTEXITCODE
       - name: Check the Android checkout
         run: |
           git diff --check
@@ -120,3 +118,4 @@ jobs:
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           $changes = $status | Where-Object { $_ -cnotin $generated }
           if ($changes) { throw "Verification changed the source checkout: $($changes -join ', ')" }
+          if ($status) { Write-Host "Xcode generated: $($status -join ', ')" }
