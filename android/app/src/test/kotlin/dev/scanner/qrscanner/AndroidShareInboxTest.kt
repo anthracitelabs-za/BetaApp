@@ -27,7 +27,7 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [35])
+@Config(sdk = [35], manifest = Config.NONE)
 class AndroidShareInboxTest {
     private lateinit var directory: File
     private lateinit var context: Context

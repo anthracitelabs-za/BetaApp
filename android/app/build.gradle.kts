@@ -31,7 +31,8 @@ android {
 
     testOptions {
         unitTests {
-            isIncludeAndroidResources = true
+            // Inbox tests do not use resources or the billing manifest.
+            isIncludeAndroidResources = false
             all {
                 it.jvmArgs(
                     "--add-opens=java.base/java.lang=ALL-UNNAMED",
