@@ -38,6 +38,25 @@ Load the skills that match the task before implementing changes.
 | Change architecture or a trust boundary | Use `flutter-apply-architecture-best-practices` for changes across layers and `security-and-hardening` for untrusted input, permissions, stored data, or billing. Follow BetaApp’s architecture and privacy rules below. |
 | Update workflows or record a checkpoint | Use `ci-cd-and-automation` for workflow changes and `git-workflow-and-versioning` for the checkpoint commit and tag. |
 
+## Resuming in a new chat
+
+- Work from the BetaApp repository root. Check `git status --short --branch` and recent commits and `step-*` tags to see what this checkout contains.
+- Read the approved blueprint under `blueprints/flutter-qr-scanner/` and the current task's epic. Use `$architect-next .architect/flutter-qr-scanner` to resume. The local task tracker is ignored by Git, so a fresh checkout may have the implementation and checkpoints without the same task statuses. Check the files and verification evidence before recovering a task status.
+- GitHub protects `main`. When asked to publish changes, push a task branch and open a pull request to `main`. Use the GitHub connector for pull requests and Git for pushing local commits and tags.
+
+## Skills and tools
+
+Use the skills and MCP tools exposed in the current chat. `codex mcp list` shows locally configured servers. Check the chat's tool inventory to see which tools are callable there.
+
+| Work | Skill or tool |
+|---|---|
+| Blueprint design, review, and continuation | `architect`, `architect-brownfield`, `architect-audit`, `architect-next`, `architect-quick`, and `architect-refresh` |
+| Flutter UI and verification | Dart and Flutter skills for widget tests, integration tests, static analysis, responsive layouts, and runtime debugging. Follow the repository's hot reload rule below. |
+| Running Flutter apps | `dart-mcp-server` for app discovery, hot reload, and debugging when exposed. Use the pinned `dart` and `flutter` commands for repository verification. On the Nowa workstation, the SDKs are in `AppData/Local/Nowa/sdks` under the Windows user profile. |
+| Google and Flutter documentation | Repo skill [retrieving-developer-knowledge](.agents/skills/retrieving-developer-knowledge/SKILL.md) and the `google-developer-knowledge` server. Use official docs or the pinned SDK source when the server is unavailable. |
+| Implementation and review | Agent skills for incremental implementation, test-driven development, debugging, code review, Git workflow, and CI/CD |
+| Research and other connected work | Exa or web search for research, Context7 for library docs, and GitHub for repository work. ChatGPT Space, Google Drive, Gmail, Composio, Canva, Sites, desktop and browser controls, and document tools may also be available depending on the chat. |
+
 ## Commands
 
 Run commands from the Flutter project root in PowerShell 7.3+ with the pinned SDK on PATH.
