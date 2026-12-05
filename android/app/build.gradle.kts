@@ -45,7 +45,10 @@ android {
                     "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
                 )
                 it.testLogging {
-                    events("passed", "skipped", "failed")
+                    events("passed", "skipped", "failed", "standardError")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                    showCauses = true
+                    showStackTraces = true
                 }
             }
         }
