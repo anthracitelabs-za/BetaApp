@@ -1,0 +1,210 @@
+name: GitHub - CI and Release
+on:
+  push:
+    branches: [main, TESTING]
+    tags:
+      - 'v[0-9]*'
+  pull_request:
+    branches: [main, 'architect/remaining-build']
+  schedule:
+    - cron: '0 2 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  dart:
+    if: github.event_name != 'schedule'
+    name: Dart Analysis and Tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/github-flutter-setup
+      - name: Check formatting
+        run: |
+          paths=(lib test)
+          if [[ -d integration_test ]]; then paths+=(integration_test); fi
+          dart format --output=none --set-exit-if-changed "${paths[@]}"
+      - name: Static analysis
+        run: flutter analyze --fatal-infos --fatal-warnings
+      - name: Unit and widget tests
+        run: flutter test --coverage
+      - name: Check whitespace
+        run: git diff --check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dart-coverage
+          path: coverage/lcov.info
+          retention-days: 14
+          if-no-files-found: error
+  android:
+    name: Android Build and Analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/github-android-build
+  ios:
+    if: github.event_name != 'schedule'
+    name: Swift and Xcode Build and Analyse
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/github-flutter-setup
+      - name: Verify Xcode and Swift
+        run: |
+          xcodebuild -version
+          swift --version
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25 # v5
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ runner.arch }}-26.5-${{ hashFiles('ios/**/Package.resolved', 'pubspec.lock') }}
+      - name: Build iOS simulator application
+        run: flutter build ios --simulator --debug
+      - name: Verify embedded share extension
+        run: |
+          test -d build/ios/iphonesimulator/Runner.app/PlugIns/ScanShare.appex
+      - name: Xcode static analysis
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -destination 'generic/platform=iOS Simulator' \
+            CODE_SIGNING_ALLOWED=NO analyze | tee xcode-analysis.log
+      - name: Select iPhone simulator
+        id: simulator
+        run: |
+          DEVICE=$(xcrun simctl list devices available -j |
+            jq -er '[.devices[][] | select(.name | startswith("iPhone"))][0].udid')
+          echo "id=$DEVICE" >> "$GITHUB_OUTPUT"
+      - name: Xcode native tests
+        env:
+          SIMULATOR_ID: ${{ steps.simulator.outputs.id }}
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -destination "platform=iOS Simulator,id=$SIMULATOR_ID" \
+            -resultBundlePath TestResults.xcresult CODE_SIGNING_ALLOWED=NO \
+            test | tee xcode-tests.log
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        if: always()
+        with:
+          name: xcode-reports
+          path: |
+            xcode-analysis.log
+            xcode-tests.log
+            TestResults.xcresult
+          retention-days: 14
+          if-no-files-found: warn
+  validate:
+    if: (github.ref_type == 'tag' || github.ref == 'refs/heads/TESTING')
+    name: Validate Release Configuration
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate CLI and source
+        run: |
+          set -euo pipefail
+          gh --version
+          if [[ "$GITHUB_REF_TYPE" != tag ]]; then
+            echo "TESTING dry run: no release will be created."
+            exit 0
+          fi
+          if [[ ! "$GITHUB_REF_NAME" =~ ^v[0-9]+\.[0-9]+\.[0-9]+(-[0-9A-Za-z.-]+)?$ ]]; then
+            echo "::error::Invalid release version"
+            exit 1
+          fi
+          git merge-base --is-ancestor HEAD origin/main
+  mobsf:
+    name: MobSF Static Security Analysis (${{ matrix.variant }})
+    needs: android
+    strategy:
+      fail-fast: false
+      matrix:
+        variant: [debug, release]
+    if: github.ref == 'refs/heads/TESTING' || github.ref_type == 'tag' || github.event_name == 'schedule' || github.event_name == 'workflow_dispatch' || github.event_name == 'pull_request'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-${{ matrix.variant }}-apk
+          path: artifacts
+      - name: Start MobSF
+        env:
+          MOBSF_IMAGE: ${{ vars.MOBSF_IMAGE || 'opensecurity/mobile-security-framework-mobsf@sha256:815bb96de3c78a22e0a0996c667c164a227239c9d8a4aba80f188d247b928954' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$MOBSF_IMAGE" =~ ^(docker.io/)?opensecurity/mobile-security-framework-mobsf(@sha256:[0-9a-f]{64}|:[a-zA-Z0-9._-]+@sha256:[0-9a-f]{64})$ ]]; then
+            echo "::error::MOBSF_IMAGE override must be an approved digest-pinned MobSF image."
+            exit 1
+          fi
+          API_KEY=$(openssl rand -hex 32)
+          echo "::add-mask::$API_KEY"
+          echo "MOBSF_API_KEY=$API_KEY" >> "$GITHUB_ENV"
+          docker run -d --name mobsf -p 127.0.0.1:8000:8000 \
+            -e MOBSF_API_KEY="$API_KEY" "$MOBSF_IMAGE"
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/ >/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Scan Android APK
+        env:
+          APK_VARIANT: ${{ matrix.variant }}
+        run: |
+          set -euo pipefail
+          URL=http://127.0.0.1:8000
+          RESPONSE=$(curl -fsS -H "Authorization: $MOBSF_API_KEY" \
+            -F "file=@artifacts/app-${APK_VARIANT}.apk" "$URL/api/v1/upload")
+          HASH=$(jq -er '.hash' <<< "$RESPONSE")
+          FILE=$(jq -er '.file_name' <<< "$RESPONSE")
+          TYPE=$(jq -er '.scan_type' <<< "$RESPONSE")
+          curl -fsS --max-time 900 -H "Authorization: $MOBSF_API_KEY" \
+            --data-urlencode "hash=$HASH" --data-urlencode "file_name=$FILE" \
+            --data-urlencode "scan_type=$TYPE" "$URL/api/v1/scan" > mobsf-scan.json
+          curl -fsS --max-time 120 -H "Authorization: $MOBSF_API_KEY" \
+            --data-urlencode "hash=$HASH" "$URL/api/v1/report_json" > mobsf-report.json
+          jq -e 'type == "object" and (has("error") | not) and (has("app_name") or has("package_name"))' mobsf-report.json >/dev/null
+      - name: Retain report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mobsf-security-report-${{ matrix.variant }}
+          path: mobsf-report.json
+          retention-days: 7
+          if-no-files-found: error
+      - name: Remove container
+        if: always()
+        run: docker rm -f mobsf || true
+  release:
+    name: Create Draft GitHub Release
+    if: github.ref_type == 'tag'
+    needs: [validate, dart, android, ios, mobsf]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - name: Create draft release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+          RELEASE_TAG: ${{ github.ref_name }}
+        run: |
+          set -euo pipefail
+          ARGS=("$RELEASE_TAG" --title "BetaApp $RELEASE_TAG" --generate-notes --verify-tag --draft)
+          if [[ "$RELEASE_TAG" == *-* ]]; then ARGS+=(--prerelease); fi
+          gh release create "${ARGS[@]}"
