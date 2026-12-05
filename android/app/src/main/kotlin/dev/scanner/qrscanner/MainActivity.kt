@@ -41,6 +41,8 @@ import java.util.concurrent.TimeUnit
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 
+private val androidShareInbox by lazy { AndroidShareInbox() }
+
 class MainActivity : FlutterActivity() {
     private var shareChannel: MethodChannel? = null
     private var actionsChannel: MethodChannel? = null
@@ -49,7 +51,7 @@ class MainActivity : FlutterActivity() {
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
         super.configureFlutterEngine(flutterEngine)
-        shareChannel = AndroidShareInbox.attach(
+        shareChannel = androidShareInbox.attach(
             applicationContext,
             flutterEngine.dartExecutor.binaryMessenger,
         )
@@ -80,7 +82,7 @@ class MainActivity : FlutterActivity() {
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
-        shareChannel?.let(AndroidShareInbox::detach)
+        shareChannel?.let(androidShareInbox::detach)
         shareChannel = null
         actionsChannel?.setMethodCallHandler(null)
         actionsChannel = null
@@ -95,20 +97,20 @@ class MainActivity : FlutterActivity() {
         super.onCreate(savedInstanceState)
         val launchedFromHistory = intent.flags and Intent.FLAG_ACTIVITY_LAUNCHED_FROM_HISTORY != 0
         if (savedInstanceState == null && !launchedFromHistory) {
-            AndroidShareInbox.receive(applicationContext, intent)
+            androidShareInbox.receive(applicationContext, intent)
         }
     }
 
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        shareChannel?.let(AndroidShareInbox::activate)
-        AndroidShareInbox.receive(applicationContext, intent)
+        shareChannel?.let(androidShareInbox::activate)
+        androidShareInbox.receive(applicationContext, intent)
     }
 
     override fun onResume() {
         super.onResume()
-        shareChannel?.let(AndroidShareInbox::activate)
+        shareChannel?.let(androidShareInbox::activate)
     }
 
     private fun performAction(call: io.flutter.plugin.common.MethodCall, reply: MethodChannel.Result) {
@@ -300,16 +302,26 @@ private class ActionFields(private val values: Map<*, *>) {
     }
 }
 
-private object AndroidShareInbox {
-    private const val channelName = "dev.scanner.qrscanner/share"
-    private const val stagingName = "scanner-shared-images"
-    private const val imageLimit = 10
-    private const val pendingLimit = 20
-    private const val byteLimit = 10 * 1024 * 1024
-    private const val maxAgeMs = 24 * 60 * 60 * 1000L
-    private val mimeTypes = setOf("image/png", "image/jpeg", "image/heic", "image/heif", "image/*")
+internal class AndroidShareInbox(
+    private val providerTimeoutMillis: Long = 15_000L,
+    private val openAsset: (Context, Uri, CancellationSignal) -> AssetFileDescriptor? =
+        { context, uri, signal ->
+            context.contentResolver.openAssetFileDescriptor(uri, "r", signal)
+        },
+) : AutoCloseable {
+    private companion object {
+        const val channelName = "dev.scanner.qrscanner/share"
+        const val stagingName = "scanner-shared-images"
+        const val imageLimit = 10
+        const val pendingLimit = 20
+        const val byteLimit = 10 * 1024 * 1024
+        const val maxAgeMs = 24 * 60 * 60 * 1000L
+        val mimeTypes = setOf("image/png", "image/jpeg", "image/heic", "image/heif", "image/*")
+    }
 
-    private const val providerTimeoutSeconds = 15L
+    init {
+        require(providerTimeoutMillis > 0)
+    }
 
     // Owns pending tickets, reservations and acknowledgements.
     // Never performs content-provider I/O directly.
@@ -547,7 +559,7 @@ private object AndroidShareInbox {
                     // Keep cancellation work bounded.
                 }
             }
-        }, providerTimeoutSeconds, TimeUnit.SECONDS)
+        }, providerTimeoutMillis, TimeUnit.MILLISECONDS)
 
         timer.set(deadline)
 
@@ -614,7 +626,7 @@ private object AndroidShareInbox {
         try {
             if (finished.get()) throw Rejected("providerTimeout")
             signal.throwIfCanceled()
-            val asset = context.contentResolver.openAssetFileDescriptor(uri, "r", signal)
+            val asset = openAsset(context, uri, signal)
                 ?: throw Rejected("expiredAccess")
             activeAsset.set(asset)
             try {
@@ -676,6 +688,18 @@ private object AndroidShareInbox {
                 file.delete()
             }
         }
+    }
+
+    // The process-wide production instance lives for the application lifetime.
+    // Isolated test instances can release their executors deterministically.
+    override fun close() {
+        deadlines.shutdownNow()
+        providerWorker.shutdownNow()
+        cancellationWorker.shutdownNow()
+        closeWorker.shutdownNow()
+        providerWorker.awaitTermination(5, TimeUnit.SECONDS)
+        deadlines.awaitTermination(5, TimeUnit.SECONDS)
+        worker.shutdownNow()
     }
 
     private class Rejected(val code: String) : Exception()
