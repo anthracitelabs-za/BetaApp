@@ -31,6 +31,19 @@ jobs:
       - name: Restore locked dependencies
         shell: pwsh
         run: pwsh -NoProfile -File tool/bootstrap.ps1
+      - name: Set up Java 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure Flutter Java and Maven Central mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -version
+          flutter config --jdk-dir "$JAVA_HOME"
+          mkdir -p "$HOME/.gradle/init.d"
+          cp tool/ci-maven-central.init.gradle "$HOME/.gradle/init.d/betaapp-maven-central.gradle"
       - name: Install emulator image
         run: |
           test -c /dev/kvm

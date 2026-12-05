@@ -9,6 +9,7 @@ on:
       - 'android/**'
       - 'third_party/image_picker_android/**'
       - 'pubspec.lock'
+      - 'tool/ci-maven-central.init.gradle'
   workflow_dispatch:
 
 permissions:
@@ -29,12 +30,37 @@ jobs:
       - name: Restore locked dependencies
         shell: pwsh
         run: pwsh -NoProfile -File tool/bootstrap.ps1
-      - name: Initialize Android build
-        run: flutter build apk --debug --dart-define=QRSCANNER_TEST_MODE=true
-      - name: Resolve actual Gradle dependencies and record SHA-256 checksums
+      - name: Set up Java 21
+        uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure Flutter Java and Maven Central mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          java -version
+          flutter config --jdk-dir "$JAVA_HOME"
+          mkdir -p "$HOME/.gradle/init.d"
+          cp tool/ci-maven-central.init.gradle "$HOME/.gradle/init.d/betaapp-maven-central.gradle"
+      - name: Initialize release plugin registration
+        run: flutter build apk --release --target-platform android-arm64
+      - name: Record release dependencies
         working-directory: android
         run: |
-          ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :image_picker_android:dependencies :app:assembleDebug :app:assembleRelease :app:assembleProfile :app:testDebugUnitTest :image_picker_android:testDebugUnitTest
+          ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :app:assembleRelease
+      - name: Initialize profile plugin registration
+        run: flutter build apk --profile --target-platform android-arm64
+      - name: Record profile dependencies
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :app:assembleProfile
+      - name: Initialize debug plugin registration
+        run: flutter build apk --debug --dart-define=QRSCANNER_TEST_MODE=true
+      - name: Record debug and native test dependencies
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :image_picker_android:dependencies :app:assembleDebug :app:testDebugUnitTest :image_picker_android:testDebugUnitTest
       - name: Validate generated metadata and lock
         run: |
           test -s android/gradle/verification-metadata.xml

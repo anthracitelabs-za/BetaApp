@@ -1,0 +1,29 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+def centralMirror = URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
+def useCentralMirror = { repositories ->
+    repositories.withType(MavenArtifactRepository).all { repository ->
+        if (repository.url?.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+            repository.url = centralMirror
+        }
+    }
+}
+
+gradle.beforeSettings { settings ->
+    def pluginRepositories = settings.pluginManagement.repositories
+    pluginRepositories.google()
+    // The Flutter SDK's included build uses the default plugin portal. Resolve
+    // its Maven Central dependencies before the portal can redirect to Central.
+    pluginRepositories.maven {
+        name = 'GoogleMavenCentralMirror'
+        url = centralMirror
+    }
+    pluginRepositories.gradlePluginPortal()
+    useCentralMirror(pluginRepositories)
+    useCentralMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+gradle.beforeProject { project ->
+    useCentralMirror(project.buildscript.repositories)
+    useCentralMirror(project.repositories)
+}
