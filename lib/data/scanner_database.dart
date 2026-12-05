@@ -54,7 +54,9 @@ const scannerSchema = <String>[
 
 const _storageChannel = MethodChannel('dev.scanner.qrscanner/storage');
 
-Future<Database> openProductionScannerDatabase() async {
+Future<Database> openProductionScannerDatabase({
+  DatabaseFactory? factory,
+}) async {
   final directory = await _storageChannel.invokeMethod<String>(
     'databaseDirectory',
   );
@@ -62,7 +64,7 @@ Future<Database> openProductionScannerDatabase() async {
     throw PlatformException(code: 'privateStorageUnavailable');
   }
   return openScannerDatabase(
-    databaseFactory,
+    factory ?? databaseFactory,
     path.join(directory, 'scanner.sqlite'),
   );
 }
