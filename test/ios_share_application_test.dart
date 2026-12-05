@@ -75,6 +75,7 @@ class _ReceiptRepository extends LibraryRepository {
   Future<LibraryPreferences> readPreferences() async =>
       const LibraryPreferences();
 
+  @override
   Future<bool> recordIosEnvelope(IosSharedResult result) async {
     if (committed.contains(result.eventKey)) return false;
     committed.add(result.eventKey);
