@@ -4,6 +4,7 @@
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
         android:allowBackup="false"
+        android:usesCleartextTraffic="false"
         android:fullBackupContent="@xml/scanner_backup_rules"
         android:dataExtractionRules="@xml/scanner_data_extraction_rules">
         <activity

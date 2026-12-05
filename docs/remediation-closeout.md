@@ -30,8 +30,26 @@ main pass. Earlier PR success is not evidence for the combined tree.
 
 The combined main commit 09d9d7c had an E security rating on new code in
 SonarCloud, even though earlier PR gates passed. The issue details endpoint
-returned HTTP 403 during this review. Resolve the actual findings and rerun
-the gate; do not waive or infer the cause. GitHub default CodeQL in the
+returned HTTP 403 during the initial review. The restored SonarCloud export
+(run 47497672345, artifact 15923505652, analysed main 09d9d7c)
+then exposed eight open findings:
+
+- json:S6418: AUTHORS Git object ID is public upstream metadata, not a secret.
+  Store path and algorithm-tagged object ID as records.
+- python:S4790: Git uses its native object-ID command for tag identity;
+  archive integrity remains pinned with SHA-256.
+- xml:S5332 (two manifests) and xml:S6358 (picker): explicitly disable
+  cleartext traffic and backups in the app and vendored manifest.
+- kotlin:S7204: explicitly enable R8 for release; build and verify the mapping
+  in CI. This does not change signing or publish an APK.
+- text:S8569 (root and picker): generate real root SHA-256 verification
+  metadata and picker version lock on hosted Gradle. Review before committing,
+  then run strict builds. No empty, invented, or automatically refreshed
+  verification metadata is acceptable. Bootstrap checksums alone are not
+  independent publisher authentication.
+
+The export may lag a commit; confirm the analysis revision. Do not waive
+findings merely to pass a gate. GitHub default CodeQL in the
 observed runs analyzes Actions; it is not evidence of Dart, Kotlin or Swift
 coverage. Record the final scan scope and results before closing the audit.
 

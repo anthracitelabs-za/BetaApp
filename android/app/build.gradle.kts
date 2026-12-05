@@ -57,6 +57,8 @@ android {
 
     buildTypes {
         release {
+            // Keep native/JVM release code optimized and obfuscated by R8.
+            isMinifyEnabled = true
             // TODO: Add your own signing config for the release build.
             // Signing with the debug keys for now, so `flutter run --release` works.
             signingConfig = signingConfigs.getByName("debug")

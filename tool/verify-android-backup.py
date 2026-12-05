@@ -30,6 +30,8 @@ manifest, legacy, extraction = [ET.parse(path).getroot() for path in sys.argv[1:
 application = manifest.find("application")
 require(application is not None, "Missing application")
 require(application.get(ANDROID + "allowBackup") == "false", "Backup is enabled")
+require(application.get(ANDROID + "usesCleartextTraffic") == "false",
+        "Cleartext traffic is enabled")
 for attribute, name in (
     ("fullBackupContent", "scanner_backup_rules"),
     ("dataExtractionRules", "scanner_data_extraction_rules"),

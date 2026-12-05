@@ -1,0 +1,59 @@
+name: Android dependency baseline (review only)
+
+on:
+  push:
+    branches:
+      - fix/final-remediation
+    paths:
+      - '.github/workflows/android-dependency-baseline.yml'
+      - 'android/**'
+      - 'third_party/image_picker_android/**'
+      - 'pubspec.lock'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  baseline:
+    name: Generate Android dependency verification baseline
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/install-flutter.ps1
+      - name: Restore locked dependencies
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/bootstrap.ps1
+      - name: Initialize Android build
+        run: flutter build apk --debug --dart-define=QRSCANNER_TEST_MODE=true
+      - name: Resolve actual Gradle dependencies and record SHA-256 checksums
+        working-directory: android
+        run: |
+          ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :image_picker_android:dependencies :app:assembleDebug :app:assembleRelease :app:assembleProfile :app:testDebugUnitTest :image_picker_android:testDebugUnitTest
+      - name: Validate generated metadata and lock
+        run: |
+          test -s android/gradle/verification-metadata.xml
+          test -s third_party/image_picker_android/android/gradle.lockfile
+          python3 - <<'PY'
+          import xml.etree.ElementTree as E
+          p = E.parse('android/gradle/verification-metadata.xml').getroot()
+          ns = {'g': 'https://schema.gradle.org/dependency-verification'}
+          checksums = p.findall('.//g:sha256', ns)
+          assert checksums, 'No dependency checksums generated'
+          assert all(len(n.get('value', '')) == 64 for n in checksums)
+          print(len(checksums), 'generated SHA-256 entries')
+          PY
+      - name: Upload candidate baseline for review
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: android-dependency-baseline-${{ github.run_id }}-${{ github.run_attempt }}
+          path: |
+            android/gradle/verification-metadata.xml
+            third_party/image_picker_android/android/gradle.lockfile
+          retention-days: 14
+          if-no-files-found: error

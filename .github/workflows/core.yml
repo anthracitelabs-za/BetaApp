@@ -41,7 +41,7 @@ jobs:
   android-native:
     name: Android native build and picker tests
     runs-on: ubuntu-24.04
-    timeout-minutes: 35
+    timeout-minutes: 50
     defaults:
       run:
         shell: pwsh
@@ -65,3 +65,9 @@ jobs:
         run: |
           ./gradlew :image_picker_android:testDebugUnitTest --tests io.flutter.plugins.imagepicker.BetaAppBoundedImageTest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify optimized Android release build
+        run: |
+          flutter build apk --release --target-platform android-arm64
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $mapping = Get-Item -LiteralPath 'build/app/outputs/mapping/release/mapping.txt' -ErrorAction Stop
+          if ($mapping.Length -eq 0) { throw 'R8 release mapping is empty.' }
