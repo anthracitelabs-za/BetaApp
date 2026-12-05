@@ -179,6 +179,8 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       GalleryFailure.imageTooLarge => 'Choose an image no larger than 10 MiB.',
       GalleryFailure.imageTooManyPixels =>
         'Choose an image no larger than 25 megapixels.',
+      GalleryFailure.providerTimeout =>
+        'The image provider did not respond. Choose the image again.',
       GalleryFailure.decodeFailed => 'Could not read this image.',
     };
     ScaffoldMessenger.of(context)

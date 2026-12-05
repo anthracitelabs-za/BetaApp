@@ -38,6 +38,15 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.util.UUID;
+import java.util.concurrent.ArrayBlockingQueue;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.RejectedExecutionException;
+import java.util.concurrent.ThreadPoolExecutor;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.concurrent.atomic.AtomicReference;
 
 class FileUtils {
   /**
@@ -68,32 +77,124 @@ class FileUtils {
     }
   }
 
+  static final class ProviderTimeoutException extends IOException {
+    ProviderTimeoutException() {
+      super("Image provider timed out.");
+    }
+  }
+
+  // Process-wide and bounded even when a provider ignores interruption.
+  private static ThreadPoolExecutor boundedExecutor(String name) {
+    ThreadPoolExecutor executor = new ThreadPoolExecutor(
+        2, 2, 30, TimeUnit.SECONDS, new ArrayBlockingQueue<>(2),
+        runnable -> {
+          Thread thread = new Thread(runnable, name);
+          thread.setDaemon(true);
+          return thread;
+        },
+        new ThreadPoolExecutor.AbortPolicy());
+    executor.allowCoreThreadTimeOut(true);
+    return executor;
+  }
+
+  private static final ThreadPoolExecutor IMAGE_READS = boundedExecutor("scanner-gallery-read");
+  private static final ThreadPoolExecutor IMAGE_CLOSES = boundedExecutor("scanner-gallery-close");
+
+  @FunctionalInterface
+  interface ImageSource {
+    InputStream open() throws IOException;
+  }
+
   String getBoundedImagePathFromUri(final Context context, final Uri uri) throws IOException {
     if (!ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
       throw new IOException("Unsupported image source.");
     }
-    File destination = null;
-    boolean complete = false;
+    return copyImageWithDeadline(
+        context.getCacheDir(), () -> context.getContentResolver().openInputStream(uri), 15000);
+  }
+
+  static String copyImageWithDeadline(File directory, ImageSource source, long timeoutMillis)
+      throws IOException {
+    AtomicBoolean abandoned = new AtomicBoolean();
+    AtomicReference<InputStream> active = new AtomicReference<>();
+    AtomicReference<File> destination = new AtomicReference<>();
+    // Only local file creation/open and unlink hold this lock, never provider I/O.
+    Object fileLock = new Object();
+    FutureTask<String> task = new FutureTask<>(() -> {
+      boolean complete = false;
+      try {
+        try (InputStream input = source.open()) {
+          if (input == null) throw new IOException("Image is unavailable.");
+          active.set(input);
+          FileOutputStream output;
+          synchronized (fileLock) {
+            if (abandoned.get()) throw new ProviderTimeoutException();
+            File staged = File.createTempFile("gallery-", ".img", directory);
+            destination.set(staged);
+            output = new FileOutputStream(staged);
+          }
+          try (FileOutputStream stream = output) {
+            copyBoundedImage(input, stream, abandoned);
+          }
+        }
+        if (abandoned.get()) throw new ProviderTimeoutException();
+        complete = true;
+        return destination.get().getAbsolutePath();
+      } finally {
+        active.set(null);
+        File staged = destination.get();
+        if ((!complete || abandoned.get()) && staged != null) staged.delete();
+      }
+    });
+
     try {
-      try (InputStream input = context.getContentResolver().openInputStream(uri)) {
-        if (input == null) throw new IOException("Image is unavailable.");
-        destination = File.createTempFile("gallery-", ".img", context.getCacheDir());
-        try (OutputStream output = new FileOutputStream(destination)) {
-          copyBoundedImage(input, output);
+      IMAGE_READS.execute(task);
+    } catch (RejectedExecutionException rejected) {
+      throw new ProviderTimeoutException();
+    }
+
+    try {
+      return task.get(timeoutMillis, TimeUnit.MILLISECONDS);
+    } catch (TimeoutException | InterruptedException deadline) {
+      synchronized (fileLock) {
+        abandoned.set(true);
+        File staged = destination.get();
+        if (staged != null) staged.delete();
+      }
+      task.cancel(true);
+      IMAGE_READS.remove(task);
+      InputStream input = active.get();
+      if (input != null) {
+        try {
+          IMAGE_CLOSES.execute(() -> {
+            try { input.close(); } catch (IOException | RuntimeException ignored) { }
+          });
+        } catch (RejectedExecutionException ignored) {
+          // Cancellation remains best effort; never block the picker result.
         }
       }
-      complete = true;
-      return destination.getAbsolutePath();
-    } finally {
-      if (!complete && destination != null) destination.delete();
+      if (deadline instanceof InterruptedException) Thread.currentThread().interrupt();
+      throw new ProviderTimeoutException();
+    } catch (ExecutionException failure) {
+      Throwable cause = failure.getCause();
+      if (cause instanceof IOException) throw (IOException) cause;
+      if (cause instanceof SecurityException) throw (SecurityException) cause;
+      throw new IOException("Cannot read selected image.");
     }
   }
 
   static void copyBoundedImage(InputStream input, OutputStream output) throws IOException {
+    copyBoundedImage(input, output, new AtomicBoolean());
+  }
+
+  private static void copyBoundedImage(
+      InputStream input, OutputStream output, AtomicBoolean abandoned) throws IOException {
     final byte[] buffer = new byte[8192];
     int total = 0;
     while (true) {
+      if (abandoned.get()) throw new ProviderTimeoutException();
       int count = input.read(buffer, 0, Math.min(buffer.length, MAX_IMAGE_BYTES - total + 1));
+      if (abandoned.get()) throw new ProviderTimeoutException();
       if (count == -1) break;
       if (count == 0) throw new IOException("Invalid image stream.");
       total += count;

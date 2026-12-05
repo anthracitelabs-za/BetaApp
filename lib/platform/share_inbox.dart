@@ -93,6 +93,7 @@ class ShareInbox {
         GalleryFailure.imageTooLarge => ShareImportFailure.imageTooLarge,
         GalleryFailure.imageTooManyPixels =>
           ShareImportFailure.imageTooManyPixels,
+        GalleryFailure.providerTimeout => ShareImportFailure.providerTimeout,
         GalleryFailure.decodeFailed => ShareImportFailure.decodeFailed,
       });
     }

@@ -781,6 +781,8 @@ public class ImagePickerDelegate
       final ArrayList<MediaPath> paths = new ArrayList<>();
       paths.add(new MediaPath(path, null));
       handleMediaResult(paths);
+    } catch (FileUtils.ProviderTimeoutException error) {
+      finishWithError("image_provider_timeout", "The image provider did not respond.");
     } catch (FileUtils.ImageTooLargeException error) {
       finishWithError("image_too_large", "Selected image exceeds 10 MiB.");
     } catch (IOException | SecurityException error) {
