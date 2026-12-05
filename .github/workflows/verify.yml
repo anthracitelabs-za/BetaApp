@@ -45,12 +45,23 @@ jobs:
       - name: Boot the designated emulator
         run: pwsh -NoProfile -File tool/start-emulator.ps1
       - name: Verify Android boot and device flow
-        run: pwsh -NoProfile -File tool/verify.ps1 -Check Android
+        run: |
+          pwsh -NoProfile -File tool/verify.ps1 -Check Android 2>&1 | Tee-Object -Variable verificationOutput
+          $verificationExit = $LASTEXITCODE
+          if ($verificationExit -ne 0 -and ($verificationOutput -join [char]10) -match 'repo\.maven\.apache\.org[^\r\n]*Received status code 429\b') {
+            Write-Host 'Maven Central rate-limited Gradle. Retrying once after 45 seconds.'
+            Start-Sleep -Seconds 45
+            pwsh -NoProfile -File tool/verify.ps1 -Check Android
+            exit $LASTEXITCODE
+          }
+          exit $verificationExit
       - name: Check the Android checkout
         run: |
           git diff --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (git status --porcelain) { throw 'Verification changed the source checkout.' }
+          $changes = git status --porcelain=v1 --untracked-files=all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if ($changes) { throw "Verification changed the source checkout: $($changes -join ', ')" }
       - name: Stop the emulator
         if: always()
         run: |
@@ -99,4 +110,13 @@ jobs:
         run: |
           git diff --check
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          if (git status --porcelain) { throw 'Verification changed the source checkout.' }
+          # Xcode resolves Flutter's generated Swift package in workspace and project modes.
+          # Check every tracked file and exempt only the two untracked resolution outputs.
+          $generated = @(
+            '?? ios/Runner.xcodeproj/project.xcworkspace/xcshareddata/swiftpm/Package.resolved',
+            '?? ios/Runner.xcworkspace/xcshareddata/swiftpm/Package.resolved'
+          )
+          $status = git status --porcelain=v1 --untracked-files=all
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $changes = $status | Where-Object { $_ -cnotin $generated }
+          if ($changes) { throw "Verification changed the source checkout: $($changes -join ', ')" }
