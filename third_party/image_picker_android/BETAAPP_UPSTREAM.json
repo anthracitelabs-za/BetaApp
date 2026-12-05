@@ -1,32 +1,100 @@
 {
   "tag": "image_picker_android-v0.8.13+25",
   "archive_sha256": "8a7823d5d3e884f7780829d85d92110d072bdcd9ed48e2be158d2abe91a912d4",
-  "original_git_blobs": {
-    "AUTHORS": "e563a24b660e2653fd867a4ad55f68b98cf81560",
-    "CHANGELOG.md": "a44accf0d2f663fc7539debda9b8a01ad7a660a9",
-    "LICENSE": "463a8574e42229975f1624a435b8c3edbaea8727",
-    "README.md": "83bd5c200290456b8455971eefdb5ac219f2f749",
-    "android/build.gradle.kts": "b99639487c9f5963b20f4858ec5dbade23a5cc60",
-    "android/gradle.properties": "fb6586169aeb1c7e9af1627a3dde2a6aac4ed129",
-    "android/settings.gradle.kts": "efd9fe9f7500cede77e23c448ce0420f276aece3",
-    "android/src/main/AndroidManifest.xml": "5f9bcd822e5f8a004f36837fd16e5f1c5b83f5bd",
-    "android/src/main/java/io/flutter/plugins/imagepicker/ExifDataCopier.java": "93f32553c32003d53ed61de74ff9e524b61bd375",
-    "android/src/main/java/io/flutter/plugins/imagepicker/FileUtils.java": "39274a1b529347a20b26ef3c25a9777b7157d3a5",
-    "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerCache.java": "6e908f8a5df31d2d0b27996cec60d6c4cd8732ac",
-    "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerDelegate.java": "e9b9b2c41488a85d332081608e1a0db373739c88",
-    "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerFileProvider.java": "2d609cc362f9bbe763f19d3d5f7f06cf95838f8e",
-    "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerPlugin.java": "d56ae76fbc901f8f7c2c10c32e683856edef8056",
-    "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerUtils.java": "ce61b61fadf71ccd1d61aedb53b44807d28c49de",
-    "android/src/main/java/io/flutter/plugins/imagepicker/ImageResizer.java": "753c11ecaf69dec419d5ccac7f5966f2a8f3fd25",
-    "android/src/main/kotlin/io/flutter/plugins/imagepicker/Messages.kt": "bcc8cb1143c01dbb597b3153c23d51c673f43667",
-    "android/src/main/kotlin/io/flutter/plugins/imagepicker/ResultUtils.kt": "58a01fa8a1f655aaf7ed304eba8afaadc41cea0f",
-    "android/src/main/res/xml/flutter_image_picker_file_paths.xml": "354418bd40cabb8b25a15f9f2dd664cdfdb4d02b",
-    "lib/image_picker_android.dart": "2f32fb63997986f5c3198b5f00afadeac1cb70f8",
-    "lib/src/messages.g.dart": "b50433147048e95173aa0f1ed22049d627380cdc",
-    "pubspec.yaml": "7771bedd816589900feffe6da90b9fbb4cb4068d"
-  },
   "patched": [
     "android/src/main/java/io/flutter/plugins/imagepicker/FileUtils.java",
-    "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerDelegate.java"
+    "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerDelegate.java",
+    "android/src/main/AndroidManifest.xml",
+    "android/build.gradle.kts"
+  ],
+  "original_files": [
+    {
+      "path": "AUTHORS",
+      "git_blob_oid": "sha1:e563a24b660e2653fd867a4ad55f68b98cf81560"
+    },
+    {
+      "path": "CHANGELOG.md",
+      "git_blob_oid": "sha1:a44accf0d2f663fc7539debda9b8a01ad7a660a9"
+    },
+    {
+      "path": "LICENSE",
+      "git_blob_oid": "sha1:463a8574e42229975f1624a435b8c3edbaea8727"
+    },
+    {
+      "path": "README.md",
+      "git_blob_oid": "sha1:83bd5c200290456b8455971eefdb5ac219f2f749"
+    },
+    {
+      "path": "android/build.gradle.kts",
+      "git_blob_oid": "sha1:b99639487c9f5963b20f4858ec5dbade23a5cc60"
+    },
+    {
+      "path": "android/gradle.properties",
+      "git_blob_oid": "sha1:fb6586169aeb1c7e9af1627a3dde2a6aac4ed129"
+    },
+    {
+      "path": "android/settings.gradle.kts",
+      "git_blob_oid": "sha1:efd9fe9f7500cede77e23c448ce0420f276aece3"
+    },
+    {
+      "path": "android/src/main/AndroidManifest.xml",
+      "git_blob_oid": "sha1:5f9bcd822e5f8a004f36837fd16e5f1c5b83f5bd"
+    },
+    {
+      "path": "android/src/main/java/io/flutter/plugins/imagepicker/ExifDataCopier.java",
+      "git_blob_oid": "sha1:93f32553c32003d53ed61de74ff9e524b61bd375"
+    },
+    {
+      "path": "android/src/main/java/io/flutter/plugins/imagepicker/FileUtils.java",
+      "git_blob_oid": "sha1:39274a1b529347a20b26ef3c25a9777b7157d3a5"
+    },
+    {
+      "path": "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerCache.java",
+      "git_blob_oid": "sha1:6e908f8a5df31d2d0b27996cec60d6c4cd8732ac"
+    },
+    {
+      "path": "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerDelegate.java",
+      "git_blob_oid": "sha1:e9b9b2c41488a85d332081608e1a0db373739c88"
+    },
+    {
+      "path": "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerFileProvider.java",
+      "git_blob_oid": "sha1:2d609cc362f9bbe763f19d3d5f7f06cf95838f8e"
+    },
+    {
+      "path": "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerPlugin.java",
+      "git_blob_oid": "sha1:d56ae76fbc901f8f7c2c10c32e683856edef8056"
+    },
+    {
+      "path": "android/src/main/java/io/flutter/plugins/imagepicker/ImagePickerUtils.java",
+      "git_blob_oid": "sha1:ce61b61fadf71ccd1d61aedb53b44807d28c49de"
+    },
+    {
+      "path": "android/src/main/java/io/flutter/plugins/imagepicker/ImageResizer.java",
+      "git_blob_oid": "sha1:753c11ecaf69dec419d5ccac7f5966f2a8f3fd25"
+    },
+    {
+      "path": "android/src/main/kotlin/io/flutter/plugins/imagepicker/Messages.kt",
+      "git_blob_oid": "sha1:bcc8cb1143c01dbb597b3153c23d51c673f43667"
+    },
+    {
+      "path": "android/src/main/kotlin/io/flutter/plugins/imagepicker/ResultUtils.kt",
+      "git_blob_oid": "sha1:58a01fa8a1f655aaf7ed304eba8afaadc41cea0f"
+    },
+    {
+      "path": "android/src/main/res/xml/flutter_image_picker_file_paths.xml",
+      "git_blob_oid": "sha1:354418bd40cabb8b25a15f9f2dd664cdfdb4d02b"
+    },
+    {
+      "path": "lib/image_picker_android.dart",
+      "git_blob_oid": "sha1:2f32fb63997986f5c3198b5f00afadeac1cb70f8"
+    },
+    {
+      "path": "lib/src/messages.g.dart",
+      "git_blob_oid": "sha1:b50433147048e95173aa0f1ed22049d627380cdc"
+    },
+    {
+      "path": "pubspec.yaml",
+      "git_blob_oid": "sha1:7771bedd816589900feffe6da90b9fbb4cb4068d"
+    }
   ]
 }

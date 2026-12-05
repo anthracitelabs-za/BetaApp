@@ -34,6 +34,12 @@ import java.util.Map;
 import java.util.UUID;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
+import java.util.concurrent.ExecutionException;
+import java.util.concurrent.Future;
+import java.util.concurrent.FutureTask;
+import java.util.concurrent.TimeUnit;
+import java.util.concurrent.TimeoutException;
+import java.util.concurrent.atomic.AtomicReference;
 import kotlin.Result;
 import kotlin.Unit;
 import kotlin.jvm.functions.Function1;
@@ -126,6 +132,9 @@ public class ImagePickerDelegate
   private final FileUriResolver fileUriResolver;
   private final FileUtils fileUtils;
   private final ExecutorService executor;
+  // Lost-data requests run on Pigeon's background queue. Retain the
+  // single-image result task so recovery cannot read the cache too early.
+  private final AtomicReference<Future<?>> galleryResultTask = new AtomicReference<>();
   private CameraDevice cameraDevice;
 
   interface PermissionManager {
@@ -259,6 +268,23 @@ public class ImagePickerDelegate
 
   @Nullable
   CacheRetrievalResult retrieveLostImage() {
+    Future<?> resultTask = galleryResultTask.get();
+    if (resultTask != null) {
+      try {
+        resultTask.get(20, TimeUnit.SECONDS);
+      } catch (InterruptedException interrupted) {
+        Thread.currentThread().interrupt();
+        throw new FlutterError("image_provider_timeout", "Image recovery was interrupted.", null);
+      } catch (TimeoutException timeout) {
+        throw new FlutterError("image_provider_timeout", "Image recovery timed out.", null);
+      } catch (ExecutionException failure) {
+        throw new FlutterError("no_valid_image_uri", "Cannot recover the selected image.", null);
+      } finally {
+        if (resultTask.isDone()) {
+          galleryResultTask.compareAndSet(resultTask, null);
+        }
+      }
+    }
     Map<String, Object> cacheMap = cache.getCacheMap();
     if (cacheMap.isEmpty()) {
       return null;
@@ -268,8 +294,17 @@ public class ImagePickerDelegate
     @SuppressWarnings("unchecked")
     ArrayList<String> pathList =
         (ArrayList<String>) cacheMap.get(ImagePickerCache.MAP_KEY_PATH_LIST);
-    if (type == null || pathList == null) {
-      // This should never happen, so if it does the cache is no longer valid.
+    CacheRetrievalError error = (CacheRetrievalError) cacheMap.get(ImagePickerCache.MAP_KEY_ERROR);
+    if (type == null || (pathList == null && error == null)) {
+      cache.clear();
+      return null;
+    }
+    if (error != null) {
+      // Failed selections have no path. Preserve their typed error exactly once.
+      cache.clear();
+      return new CacheRetrievalResult(type, error, Collections.emptyList());
+    }
+    if (pathList.isEmpty()) {
       cache.clear();
       return null;
     }
@@ -285,8 +320,7 @@ public class ImagePickerDelegate
 
     cache.clear();
 
-    return new CacheRetrievalResult(
-        type, (CacheRetrievalError) cacheMap.get(ImagePickerCache.MAP_KEY_ERROR), newPathList);
+    return new CacheRetrievalResult(type, null, newPathList);
   }
 
   public void chooseMediaFromGallery(
@@ -710,7 +744,13 @@ public class ImagePickerDelegate
         return false;
     }
 
-    executor.execute(handlerRunnable);
+    if (requestCode == REQUEST_CODE_CHOOSE_IMAGE_FROM_GALLERY) {
+      FutureTask<Void> task = new FutureTask<>(handlerRunnable, null);
+      galleryResultTask.set(task);
+      executor.execute(task);
+    } else {
+      executor.execute(handlerRunnable);
+    }
 
     return true;
   }
@@ -760,6 +800,12 @@ public class ImagePickerDelegate
     if (resultCode != Activity.RESULT_OK) {
       finishWithSuccess(null);
       return;
+    }
+    synchronized (pendingCallStateLock) {
+      if (pendingCallState == null) {
+        // Activity recreation can lose the callback and persisted picker type.
+        cache.saveType(ImagePickerCache.CacheType.IMAGE);
+      }
     }
     if (data == null) {
       finishWithError("no_valid_image_uri", "Cannot find the selected image.");
