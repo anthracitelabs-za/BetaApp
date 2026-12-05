@@ -288,12 +288,11 @@ packages:
     source: hosted
     version: "1.2.4"
   image_picker_android:
-    dependency: transitive
+    dependency: "direct overridden"
     description:
-      name: image_picker_android
-      sha256: "8a7823d5d3e884f7780829d85d92110d072bdcd9ed48e2be158d2abe91a912d4"
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/image_picker_android"
+      relative: true
+    source: path
     version: "0.8.13+25"
   image_picker_for_web:
     dependency: transitive

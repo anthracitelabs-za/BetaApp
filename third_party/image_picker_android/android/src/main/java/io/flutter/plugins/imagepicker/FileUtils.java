@@ -59,6 +59,51 @@ class FileUtils {
    * <p>If the original file name is unknown, a predefined "image_picker" filename is used and the
    * file extension is deduced from the mime type (with fallback to ".jpg" in case of failure).
    */
+  // BetaApp: bound the first app-owned copy of a gallery image.
+  static final int MAX_IMAGE_BYTES = 10 * 1024 * 1024;
+
+  static final class ImageTooLargeException extends IOException {
+    ImageTooLargeException() {
+      super("Selected image exceeds the byte limit.");
+    }
+  }
+
+  String getBoundedImagePathFromUri(final Context context, final Uri uri) throws IOException {
+    if (!ContentResolver.SCHEME_CONTENT.equals(uri.getScheme())) {
+      throw new IOException("Unsupported image source.");
+    }
+    File destination = null;
+    boolean complete = false;
+    try {
+      try (InputStream input = context.getContentResolver().openInputStream(uri)) {
+        if (input == null) throw new IOException("Image is unavailable.");
+        destination = File.createTempFile("gallery-", ".img", context.getCacheDir());
+        try (OutputStream output = new FileOutputStream(destination)) {
+          copyBoundedImage(input, output);
+        }
+      }
+      complete = true;
+      return destination.getAbsolutePath();
+    } finally {
+      if (!complete && destination != null) destination.delete();
+    }
+  }
+
+  static void copyBoundedImage(InputStream input, OutputStream output) throws IOException {
+    final byte[] buffer = new byte[8192];
+    int total = 0;
+    while (true) {
+      int count = input.read(buffer, 0, Math.min(buffer.length, MAX_IMAGE_BYTES - total + 1));
+      if (count == -1) break;
+      if (count == 0) throw new IOException("Invalid image stream.");
+      total += count;
+      if (total > MAX_IMAGE_BYTES) throw new ImageTooLargeException();
+      output.write(buffer, 0, count);
+    }
+    if (total == 0) throw new IOException("Empty image.");
+    output.flush();
+  }
+
   String getPathFromUri(final Context context, final Uri uri) {
     try (InputStream inputStream = context.getContentResolver().openInputStream(uri)) {
       if (inputStream == null) {
@@ -78,7 +123,7 @@ class FileUtils {
       String extension = getImageExtension(context, uri);
 
       if (fileName == null) {
-        Log.w("FileUtils", "Cannot get file name for " + uri);
+        Log.w("FileUtils", "Cannot get selected file name.");
         if (extension == null) extension = ".jpg";
         fileName = "image_picker" + extension;
       } else if (extension != null) {

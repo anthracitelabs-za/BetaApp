@@ -757,20 +757,35 @@ public class ImagePickerDelegate
   }
 
   private void handleChooseImageResult(int resultCode, Intent data) {
-    if (resultCode == Activity.RESULT_OK && data != null) {
-      ArrayList<MediaPath> paths = getPathsFromIntent(data, false);
-      // If there's no valid Uri, return an error
-      if (paths == null) {
-        finishWithError("no_valid_image_uri", "Cannot find the selected image.");
-        return;
-      }
-
-      handleMediaResult(paths);
+    if (resultCode != Activity.RESULT_OK) {
+      finishWithSuccess(null);
       return;
     }
-
-    // User cancelled choosing a picture.
-    finishWithSuccess(null);
+    if (data == null) {
+      finishWithError("no_valid_image_uri", "Cannot find the selected image.");
+      return;
+    }
+    Uri uri = data.getData();
+    if (uri == null) {
+      ClipData clip = data.getClipData();
+      if (clip != null && clip.getItemCount() == 1) {
+        uri = clip.getItemAt(0).getUri();
+      }
+    }
+    if (uri == null) {
+      finishWithError("no_valid_image_uri", "Cannot find the selected image.");
+      return;
+    }
+    try {
+      final String path = fileUtils.getBoundedImagePathFromUri(activity, uri);
+      final ArrayList<MediaPath> paths = new ArrayList<>();
+      paths.add(new MediaPath(path, null));
+      handleMediaResult(paths);
+    } catch (FileUtils.ImageTooLargeException error) {
+      finishWithError("image_too_large", "Selected image exceeds 10 MiB.");
+    } catch (IOException | SecurityException error) {
+      finishWithError("no_valid_image_uri", "Cannot read the selected image.");
+    }
   }
 
   private void handleChooseMultiVideoResult(int resultCode, Intent intent) {
