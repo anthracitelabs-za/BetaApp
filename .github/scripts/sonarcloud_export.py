@@ -88,6 +88,21 @@ def save(name, value):
                       encoding="utf-8")
 
 
+def required_reports_available(manifest):
+    """An export is usable only when core data exists for every discovered branch."""
+    names = manifest.get("analysed_branches", [])
+    required = ["project", "branches"]
+    for index, _ in enumerate(names, start=1):
+        prefix = "branches/" + str(index).zfill(3) + "/"
+        required.extend(prefix + name for name in ("quality-gate", "issues", "security-hotspots"))
+        required.extend(prefix + "project-measures-" + str(i)
+                        for i in range(1, len(list(chunks(METRICS))) + 1))
+    return bool(names) and all(
+        manifest.get("reports", {}).get(name, {}).get("complete") is True
+        for name in required
+    )
+
+
 def export():
     OUT.mkdir(parents=True, exist_ok=True)
     token = os.environ.get("SONAR_TOKEN", "")
@@ -97,9 +112,9 @@ def export():
         "exported_at": datetime.now(timezone.utc).isoformat(),
         "project": project, "requested_branch": branch,
         "github_sha": os.environ.get("GITHUB_SHA"),
-        "scanner_outcome": os.environ.get("SCAN_OUTCOME"),
+        "analysis_mode": "SonarCloud automatic analysis; export only",
         "scope": "Project metadata and available analysis data for analysed branches; no raw source or credentials.",
-        "reports": {}, "errors": [],
+        "reports": {}, "errors": [], "warnings": [],
     }
 
     def collect(name, endpoint, params, paginated=False, limit=None):
@@ -125,19 +140,6 @@ def export():
         save("manifest", manifest)
         return 1
 
-    # The task ID is used only against the fixed SonarCloud host.
-    report_task = Path(".scannerwork/report-task.txt")
-    analysis_id = None
-    if report_task.is_file():
-        settings = dict(line.split("=", 1) for line in report_task.read_text().splitlines() if "=" in line)
-        if settings.get("ceTaskId"):
-            task = collect("current-analysis-task", "ce/task", {"id": settings["ceTaskId"]})
-            if task:
-                analysis_id = task.get("task", {}).get("analysisId")
-    manifest["analysis_id"] = analysis_id
-    if analysis_id:
-        collect("current-analysis-quality-gate", "qualitygates/project_status", {"analysisId": analysis_id})
-
     collect("project", "components/show", {"component": project})
     branch_data = collect("branches", "project_branches/list", {"project": project})
     collect("pull-requests", "project_pull_requests/list", {"project": project})
@@ -147,7 +149,7 @@ def export():
     manifest["analysed_branches"] = names
     manifest["requested_branch_available"] = branch in names
     if branch not in names:
-        manifest["errors"].append({"report": "requested-branch", "error": "No analysis for requested branch; other available branches are exported."})
+        manifest["warnings"].append({"report": "requested-branch", "warning": "No analysis for requested branch; existing analysed branches are exported. Automatic analysis may lag the GitHub commit."})
     for index, name in enumerate(names, start=1):
         prefix = "branches/" + str(index).zfill(3) + "/"
         save(prefix + "branch", {"name": name})
@@ -172,11 +174,19 @@ def export():
         collect(prefix + "metric-history", "measures/search_history",
                 dict(selector, component=project, metrics=",".join(history_metrics)), True)
 
-    manifest["complete"] = not manifest["errors"]
+    manifest["complete"] = not manifest["errors"] and bool(names)
+    manifest["core_reports_available"] = required_reports_available(manifest)
     save("manifest", manifest)
+    for entry in manifest["errors"]:
+        print("::warning::" + entry["report"] + ": " + entry["error"])
+    for entry in manifest["warnings"]:
+        print("::warning::" + entry["warning"])
     print("SonarCloud export: " + str(len(manifest["reports"])) + " reports, "
           + str(len(manifest["errors"])) + " incomplete or unavailable sections.")
-    return 0 if manifest["complete"] else 1
+    if not manifest["core_reports_available"]:
+        print("::error::Required SonarCloud data unavailable; inspect manifest.json.")
+        return 1
+    return 0
 
 
 if __name__ == "__main__":
