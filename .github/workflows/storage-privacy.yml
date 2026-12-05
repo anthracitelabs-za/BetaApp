@@ -38,7 +38,7 @@ jobs:
         run: |
           test -c /dev/kvm
           sudo chmod a+rw /dev/kvm
-          sdkmanager "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
       - name: Boot designated emulator
         shell: pwsh
         run: pwsh -NoProfile -File tool/start-emulator.ps1
