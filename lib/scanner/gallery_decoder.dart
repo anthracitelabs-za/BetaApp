@@ -13,6 +13,7 @@ enum GalleryFailure implements Exception {
   unsupportedImage,
   imageTooLarge,
   imageTooManyPixels,
+  providerTimeout,
   decodeFailed,
 }
 
@@ -56,6 +57,7 @@ Future<GallerySelection?> _readPicker(Future<XFile?> Function() read) async {
   } on PlatformException catch (error) {
     throw switch (error.code) {
       'image_too_large' => GalleryFailure.imageTooLarge,
+      'image_provider_timeout' => GalleryFailure.providerTimeout,
       _ => GalleryFailure.decodeFailed,
     };
   } on MissingPluginException {
