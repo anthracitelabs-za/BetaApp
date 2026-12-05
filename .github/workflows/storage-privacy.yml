@@ -1,0 +1,92 @@
+name: Device storage privacy verification
+
+on:
+  pull_request:
+    branches:
+      - main
+    paths:
+      - 'integration_test/privacy_storage_test.dart'
+      - 'lib/data/scanner_database.dart'
+      - 'android/app/src/main/**'
+      - 'ios/Runner/**'
+      - '.github/workflows/storage-privacy.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: storage-privacy-${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  android-storage:
+    name: Android device storage privacy
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/install-flutter.ps1
+      - name: Restore locked dependencies
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/bootstrap.ps1
+      - name: Install emulator image
+        run: |
+          test -c /dev/kvm
+          sudo chmod a+rw /dev/kvm
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platform-tools" "emulator" "system-images;android-36;google_apis;x86_64"
+      - name: Boot designated emulator
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/start-emulator.ps1
+      - name: Verify storage on Android
+        run: flutter test integration_test/privacy_storage_test.dart -d emulator-5554 --dart-define=QRSCANNER_TEST_MODE=true
+      - name: Verify APK backup policy
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print build/app/outputs/flutter-apk/app-debug.apk > "$RUNNER_TEMP/privacy-manifest.xml"
+          python3 -c 'import os, xml.etree.ElementTree as E; a=E.parse(os.environ["RUNNER_TEMP"]+"/privacy-manifest.xml").getroot().find("application"); assert a is not None and a.get("{http://schemas.android.com/apk/res/android}allowBackup") == "false"'
+      - name: Stop emulator
+        if: always()
+        run: adb -s emulator-5554 emu kill || true
+
+  ios-storage:
+    name: iOS simulator storage privacy
+    runs-on: macos-26
+    timeout-minutes: 35
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install pinned Flutter
+        run: pwsh -NoProfile -File tool/install-flutter.ps1
+      - name: Restore locked dependencies
+        run: pwsh -NoProfile -File tool/bootstrap.ps1
+      - name: Boot iPhone simulator
+        run: |
+          $devices = xcrun simctl list devices available --json | Out-String | ConvertFrom-Json
+          if ($LASTEXITCODE -ne 0) { throw 'Unable to enumerate iOS simulators.' }
+          $iphone = $devices.devices.PSObject.Properties |
+            Where-Object Name -Like '*SimRuntime.iOS-*' |
+            ForEach-Object Value |
+            Where-Object { $_.isAvailable -and $_.name -like 'iPhone*' } |
+            Select-Object -First 1
+          if (-not $iphone) { throw 'No compatible iPhone simulator.' }
+          if ($iphone.state -ne 'Booted') {
+            xcrun simctl boot $iphone.udid
+            if ($LASTEXITCODE -ne 0) { throw 'Simulator boot failed.' }
+          }
+          xcrun simctl bootstatus $iphone.udid -b
+          if ($LASTEXITCODE -ne 0) { throw 'Simulator not ready.' }
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "PRIVACY_DEVICE=$($iphone.udid)"
+      - name: Verify storage on iOS
+        run: |
+          flutter test integration_test/privacy_storage_test.dart -d $env:PRIVACY_DEVICE --dart-define=QRSCANNER_TEST_MODE=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
