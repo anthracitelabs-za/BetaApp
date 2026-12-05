@@ -164,7 +164,7 @@ jobs:
           set -euo pipefail
           URL=http://127.0.0.1:8000
           RESPONSE=$(curl -fsS -H "Authorization: $MOBSF_API_KEY" \
-            -F "file=@artifacts/app-arm64-v8a-release.apk" "$URL/api/v1/upload")
+            -F "file=@artifacts/app-release.apk" "$URL/api/v1/upload")
           HASH=$(jq -er '.hash' <<< "$RESPONSE")
           FILE=$(jq -er '.file_name' <<< "$RESPONSE")
           TYPE=$(jq -er '.scan_type' <<< "$RESPONSE")
