@@ -11,9 +11,10 @@ final class RunnerTests: XCTestCase {
       raw: "WIFI:T:WPA;S:FixtureNetwork;P:fixture-password;;",
       format: "qrCode", left: 0, top: 0, right: 1, bottom: 1
     )
-    // Production adds 120 seconds. Shift the test clock so expiration
-    // exercises UIKit in seconds rather than making the CI job wait two minutes.
-    XCTAssertTrue(code.copyToPasteboard(pasteboard, now: Date().addingTimeInterval(-116)))
+    // Exercise the actual production TTL; short synthetic deadlines race
+    // with simulator pasteboard service startup on loaded CI hosts.
+    pasteboard.items = []
+    XCTAssertTrue(code.copyToPasteboard(pasteboard))
     XCTAssertEqual(pasteboard.string, "FixtureNetwork")
     let malformed = SharedCode(
       raw: "WIFI:T:WPA;S:FixtureNetwork;;",
@@ -21,7 +22,7 @@ final class RunnerTests: XCTestCase {
     )
     XCTAssertFalse(malformed.copyToPasteboard(pasteboard))
     XCTAssertEqual(pasteboard.string, "FixtureNetwork")
-    let deadline = Date().addingTimeInterval(15)
+    let deadline = Date().addingTimeInterval(150)
     while pasteboard.hasStrings && Date() < deadline {
       try await Task.sleep(nanoseconds: 100_000_000)
     }

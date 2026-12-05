@@ -142,7 +142,19 @@ def export():
 
     collect("project", "components/show", {"component": project})
     branch_data = collect("branches", "project_branches/list", {"project": project})
-    collect("pull-requests", "project_pull_requests/list", {"project": project})
+    pr_data = collect("pull-requests", "project_pull_requests/list", {"project": project})
+    for pr in (pr_data or {}).get("pullRequests", []):
+        key = str(pr.get("key", ""))
+        if not key.isdecimal():
+            continue
+        prefix = "pull-requests/" + key + "/"
+        save(prefix + "analysis", pr)
+        collect(prefix + "quality-gate", "qualitygates/project_status",
+                {"projectKey": project, "pullRequest": key})
+        collect(prefix + "issues", "issues/search",
+                {"componentKeys": project, "pullRequest": key, "additionalFields": "_all"}, True, 10000)
+        collect(prefix + "security-hotspots", "hotspots/search",
+                {"projectKey": project, "pullRequest": key}, True)
     collect("metric-catalogue", "metrics/search", {}, paginated=True)
     branches = branch_data.get("branches", []) if isinstance(branch_data, dict) else []
     names = [b["name"] for b in branches if b.get("name")]

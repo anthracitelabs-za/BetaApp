@@ -1,6 +1,8 @@
 name: Android dependency baseline (review only)
 
 on:
+  push:
+    branches: [ci/review-cold-baseline]
   workflow_dispatch:
 
 permissions:
@@ -10,7 +12,9 @@ jobs:
   baseline:
     name: Generate Android dependency verification baseline
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
+    env:
+      GRADLE_USER_HOME: ${{ runner.temp }}/betaapp-baseline-gradle
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -32,37 +36,52 @@ jobs:
           set -euo pipefail
           java -version
           flutter config --jdk-dir "$JAVA_HOME"
-          mkdir -p "$HOME/.gradle/init.d"
-          cp tool/ci-maven-central.init.gradle "$HOME/.gradle/init.d/betaapp-maven-central.gradle"
-      - name: Initialize release plugin registration
-        run: flutter build apk --release --target-platform android-arm64
+          mkdir -p "$GRADLE_USER_HOME/init.d"
+          cp tool/ci-maven-central.init.gradle "$GRADLE_USER_HOME/init.d/betaapp-maven-central.gradle"
+      - name: Configure release plugin registration without warming the Gradle cache
+        run: flutter build apk --config-only --release --target-platform android-arm64
       - name: Record release dependencies
         working-directory: android
         run: |
           ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :app:assembleRelease
-      - name: Initialize profile plugin registration
-        run: flutter build apk --profile --target-platform android-arm64
+      - name: Configure profile plugin registration
+        run: flutter build apk --config-only --profile --target-platform android-arm64
       - name: Record profile dependencies
         working-directory: android
         run: |
           ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :app:assembleProfile
-      - name: Initialize debug plugin registration
-        run: flutter build apk --debug --dart-define=QRSCANNER_TEST_MODE=true
+      - name: Configure debug plugin registration
+        run: flutter build apk --config-only --debug --dart-define=QRSCANNER_TEST_MODE=true
       - name: Record debug and native test dependencies
         working-directory: android
         run: |
           ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :image_picker_android:dependencies :app:assembleDebug :app:testDebugUnitTest :image_picker_android:testDebugUnitTest
       - name: Validate generated metadata and lock
         run: |
+          git show HEAD:android/gradle/verification-metadata.xml > "$RUNNER_TEMP/original-verification.xml"
           test -s android/gradle/verification-metadata.xml
           test -s third_party/image_picker_android/android/gradle.lockfile
           python3 - <<'PY'
+          import os, re
           import xml.etree.ElementTree as E
           p = E.parse('android/gradle/verification-metadata.xml').getroot()
           ns = {'g': 'https://schema.gradle.org/dependency-verification'}
           checksums = p.findall('.//g:sha256', ns)
           assert checksums, 'No dependency checksums generated'
-          assert all(len(n.get('value', '')) == 64 for n in checksums)
+          assert all(re.fullmatch(r'[a-f0-9]{64}', n.get('value', '')) for n in checksums)
+          def entries(root):
+              result = {}
+              for component in root.findall('.//g:component', ns):
+                  for artifact in component.findall('g:artifact', ns):
+                      key = tuple(component.get(x) for x in ('group', 'name', 'version')) + (artifact.get('name'),)
+                      values = {n.get('value') for n in artifact.findall('g:sha256', ns)}
+                      assert len(values) == 1, 'Conflicting or missing checksum: ' + str(key)
+                      result[key] = values
+              return result
+          previous = entries(E.parse(os.environ['RUNNER_TEMP'] + '/original-verification.xml').getroot())
+          current = entries(p)
+          assert all(current.get(key) == value for key, value in previous.items()), 'Existing checksum changed or removed'
+          print('New artifact entries:', len(current) - len(previous))
           print(len(checksums), 'generated SHA-256 entries')
           PY
       - name: Upload candidate baseline for review
