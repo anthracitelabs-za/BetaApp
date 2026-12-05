@@ -44,6 +44,7 @@ import java.util.concurrent.atomic.AtomicReference
 class MainActivity : FlutterActivity() {
     private var shareChannel: MethodChannel? = null
     private var actionsChannel: MethodChannel? = null
+    private var storageChannel: MethodChannel? = null
     private var pendingWifiReply: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -56,6 +57,26 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             "dev.scanner.qrscanner/actions",
         ).also { it.setMethodCallHandler(::performAction) }
+        storageChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "dev.scanner.qrscanner/storage",
+        ).also { channel ->
+            channel.setMethodCallHandler { call, reply ->
+                if (call.method != "databaseDirectory") {
+                    reply.notImplemented()
+                } else {
+                    try {
+                        val directory = File(applicationContext.noBackupFilesDir, "scanner")
+                        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+                            throw IOException("Private storage unavailable.")
+                        }
+                        reply.success(directory.canonicalPath)
+                    } catch (_: Exception) {
+                        reply.error("privateStorageUnavailable", null, null)
+                    }
+                }
+            }
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -65,6 +86,8 @@ class MainActivity : FlutterActivity() {
         actionsChannel = null
         pendingWifiReply?.respond("failed")
         pendingWifiReply = null
+        storageChannel?.setMethodCallHandler(null)
+        storageChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 

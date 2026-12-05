@@ -1,3 +1,5 @@
+import 'package:flutter/services.dart';
+import 'package:path/path.dart' as path;
 import 'package:sqflite/sqflite.dart';
 
 const scannerSchemaVersion = 1;
@@ -49,6 +51,21 @@ const scannerSchema = <String>[
   recorded_at_ms INTEGER NOT NULL CHECK (recorded_at_ms >= 0)
 )''',
 ];
+
+const _storageChannel = MethodChannel('dev.scanner.qrscanner/storage');
+
+Future<Database> openProductionScannerDatabase() async {
+  final directory = await _storageChannel.invokeMethod<String>(
+    'databaseDirectory',
+  );
+  if (directory == null || directory.isEmpty || !path.isAbsolute(directory)) {
+    throw PlatformException(code: 'privateStorageUnavailable');
+  }
+  return openScannerDatabase(
+    databaseFactory,
+    path.join(directory, 'scanner.sqlite'),
+  );
+}
 
 Future<Database> openScannerDatabase(DatabaseFactory factory, String path) {
   return factory.openDatabase(
