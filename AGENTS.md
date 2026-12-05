@@ -2,42 +2,6 @@
 
 Build a private, camera-first QR and barcode scanner for iOS and Android with offline decoding, local records and store-managed subscriptions.
 
-## Graphify MCP
-
-Use Graphify as the first tool for repository discovery. Start here when locating an implementation, tracing a call or dependency, assessing the impact of a change, or finding related tests.
-
-1. **Target BetaApp.** Pass `repository_id="anthracitelabs-za/BetaApp"` to repository queries. If Graphify cannot resolve the repository, use `list_repositories` to check access and indexing.
-2. **Ask the smallest question that moves the task forward.** Use `graphify_find` to locate a symbol and `graphify_node` for its details. Use `query_graph` to understand a flow, `graphify_callers` for direct callers, and `graphify_trace` for a path between symbols. Use `graphify_imports_exports` for file dependencies, `graphify_impact` for affected code, and `graphify_tests_for` for linked tests.
-3. **Check freshness and coverage.** Compare the result’s `commitSha` with `git rev-parse HEAD`. Use complete results directly when the commits match and the relevant files have no local edits. Read the current source when the graph predates changes, coverage is partial, a match is semantic, or the result is empty. If the indexed commit is available locally, use `git diff --name-only <graph-commit> HEAD` to identify files that differ between the two revisions. Check working-tree changes separately with `git status --short`.
-4. **Continue locally when needed.** If Graphify is unavailable or BetaApp is unindexed, use `rg`, local source, and Git. Read the current implementation and nearby tests before editing. Use graph impact and linked tests to guide verification, then run the checks required by the blueprint task.
-
-Keep decoded payloads, Wi-Fi credentials, signing material, and secrets out of remote queries and shared memory. Use Graphify’s read tools for normal repository work. Saving shared memory, publishing wiki pages, and changing the active workspace require authorization for that action.
-
-## Other MCP tools
-
-| When | What to use |
-|---|---|
-| Analyze Dart changes | Use Dart MCP `analyze_files` on the affected files. If the server is unavailable, use the analyzer from the pinned Flutter SDK. |
-| Inspect or update a running Flutter app | Use Dart MCP `dtd` to discover and connect to the BetaApp session. Use `widget_inspector` for layout and rendering issues and `get_runtime_errors` for runtime failures. Follow `.agent/rules/flutter-hot-reload.md` to choose `hot_reload` or `hot_restart`. If no matching app is running or the call fails, report the live check as unverified and continue with the applicable Verify commands. |
-| Verify Flutter, Dart, Firebase, or Android APIs | Read `.agents/skills/retrieving-developer-knowledge/SKILL.md` and use Google Developer Knowledge MCP. Use `search_documents` to locate API documentation, `get_documents` for exact signatures and examples, and `answer_query` for conceptual guidance. Check the guidance against the pinned SDK and dependencies. |
-| Verify a third-party package API | Use Context7 when it covers the version resolved in `pubspec.lock`. Use the installed source or official package documentation when the available docs cover a different version. |
-| Verify a PR or hosted build | Use GitHub tools to inspect the PR, workflow run, jobs, and logs. For native verification, confirm the successful run covers the candidate commit required by the blueprint and record the run in the checkpoint evidence. |
-
-Use public API names or sanitized examples in documentation queries. The blueprint’s Verify commands and checkpoint requirements apply when MCP tools are available.
-
-## Skills
-
-Load the skills that match the task before implementing changes.
-
-| Task | Skills |
-|---|---|
-| Resume a blueprint task | Use `$architect-next .architect/flutter-qr-scanner` to identify the task, its listed files, and its Verify commands. |
-| Change Flutter UI or fix a layout | Use `flutter-build-responsive-layout` or `flutter-fix-layout-issues` as applicable. Use `flutter-add-widget-test` when the task requires component rendering or interaction coverage. Apply the design system below. |
-| Change Dart logic, parsing, or validation | Use `dart-use-pattern-matching` where it simplifies typed payload parsing, `dart-add-unit-test` for required unit coverage, and `dart-run-static-analysis` when checking or resolving analyzer diagnostics. Review proposed fixes against the task scope. |
-| Diagnose a runtime failure or verify a device flow | Use `dart-fix-runtime-errors` for live diagnosis and `flutter-add-integration-test` when the task calls for device flow coverage. |
-| Change architecture or a trust boundary | Use `flutter-apply-architecture-best-practices` for changes across layers and `security-and-hardening` for untrusted input, permissions, stored data, or billing. Follow BetaApp’s architecture and privacy rules below. |
-| Update workflows or record a checkpoint | Use `ci-cd-and-automation` for workflow changes and `git-workflow-and-versioning` for the checkpoint commit and tag. |
-
 ## Resuming in a new chat
 
 - Work from the BetaApp repository root. Check `git status --short --branch` and recent commits and `step-*` tags to see what this checkout contains.
