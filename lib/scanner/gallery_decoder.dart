@@ -39,7 +39,8 @@ Future<GallerySelection?> pickGalleryImage() => _readPicker(
 
 Future<GallerySelection?> recoverGalleryImage() => _readPicker(() async {
   final recovered = await ImagePicker().retrieveLostData();
-  if (recovered.exception != null) throw GalleryFailure.decodeFailed;
+  final exception = recovered.exception;
+  if (exception != null) throw exception;
   return recovered.file;
 });
 
@@ -52,8 +53,11 @@ Future<GallerySelection?> _readPicker(Future<XFile?> Function() read) async {
       File(selected.path),
       temporary: Platform.isAndroid || Platform.isIOS,
     );
-  } on PlatformException {
-    throw GalleryFailure.decodeFailed;
+  } on PlatformException catch (error) {
+    throw switch (error.code) {
+      'image_too_large' => GalleryFailure.imageTooLarge,
+      _ => GalleryFailure.decodeFailed,
+    };
   } on MissingPluginException {
     throw GalleryFailure.decodeFailed;
   }

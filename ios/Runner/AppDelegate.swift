@@ -67,6 +67,39 @@ import UIKit
     actionChannel.setMethodCallHandler { call, reply in
       DispatchQueue.main.async { actions.handle(call, reply: reply) }
     }
+    let storageChannel = FlutterMethodChannel(
+      name: "dev.scanner.qrscanner/storage",
+      binaryMessenger: engineBridge.applicationRegistrar.messenger()
+    )
+    storageChannel.setMethodCallHandler { call, reply in
+      guard call.method == "databaseDirectory" else {
+        reply(FlutterMethodNotImplemented)
+        return
+      }
+      do {
+        let files = FileManager.default
+        let support = try files.url(
+          for: .applicationSupportDirectory, in: .userDomainMask,
+          appropriateFor: nil, create: true
+        )
+        var directory = support.appendingPathComponent("scanner", isDirectory: true)
+        try files.createDirectory(
+          at: directory, withIntermediateDirectories: true,
+          attributes: [.protectionKey: FileProtectionType.completeUntilFirstUserAuthentication]
+        )
+        var values = URLResourceValues()
+        values.isExcludedFromBackup = true
+        try directory.setResourceValues(values)
+        let verified = try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+        guard verified.isExcludedFromBackup == true else {
+          reply(FlutterError(code: "privateStorageUnavailable", message: nil, details: nil))
+          return
+        }
+        reply(directory.path)
+      } catch {
+        reply(FlutterError(code: "privateStorageUnavailable", message: nil, details: nil))
+      }
+    }
   }
 
   nonisolated private static func replyToShareCall(

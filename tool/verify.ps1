@@ -150,7 +150,11 @@ function Test-HostedIos {
 switch ($Check) {
     'Core' {
         Invoke-Checked flutter @('pub', 'get', '--enforce-lockfile')
-        Invoke-Checked dart @('format', '--output=none', '--set-exit-if-changed', 'lib', 'test', 'integration_test')
+        $formatPaths = @('lib', 'test')
+        if (Test-Path -LiteralPath 'integration_test' -PathType Container) {
+            $formatPaths += 'integration_test'
+        }
+        Invoke-Checked dart (@('format', '--output=none', '--set-exit-if-changed') + $formatPaths)
         Invoke-Checked flutter @('analyze', '--fatal-infos', '--fatal-warnings')
         Invoke-Checked flutter @('test', 'test')
     }

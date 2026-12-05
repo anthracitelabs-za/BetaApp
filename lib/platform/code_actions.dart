@@ -176,9 +176,7 @@ Map<String, Object>? _calendar(Map<String, String> values) {
   final end = values['end'];
   final allDay = start.length == 8;
   final endTime = end == null
-      ? startTime.add(
-          allDay ? const Duration(days: 1) : const Duration(hours: 1),
-        )
+      ? (allDay ? startTime.add(const Duration(days: 1)) : null)
       : _calendarTime(end);
   if (endTime == null || !endTime.isAfter(startTime)) return null;
   return {

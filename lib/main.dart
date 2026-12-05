@@ -103,37 +103,14 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
   }
 
   Future<void> _previewIosResults() async {
-    const channel = MethodChannel('dev.scanner.qrscanner/share');
-    final tickets = await channel.invokeListMethod<Object?>(
-      'takeSharedResults',
+    final results = await IosShareInbox.readPending(
+      onInvalid: () => _showImportFailure(ShareImportFailure.decodeFailed),
     );
-    if (!mounted || tickets == null) return;
-    // Preview is read-only. The library will record durable receipts before
-    // acknowledging native results.
+    if (!mounted) return;
     final captures = <Capture>[];
-    for (final ticket in tickets) {
-      if (ticket
-          case {
-            'eventKey': final String key,
-            'captures': final List<Object?> codes,
-          }
-          when key.isNotEmpty && !_previewedIosResults.contains(key)) {
-        final result = [
-          for (final item in codes)
-            if (item
-                case {'raw': final String raw, 'format': final String format}
-                when raw.isNotEmpty &&
-                    format.isNotEmpty &&
-                    !raw.trimLeft().toUpperCase().startsWith('WIFI:'))
-              Capture(raw: raw, format: format),
-        ];
-        if (result.length != codes.length || result.isEmpty) {
-          _showImportFailure(ShareImportFailure.decodeFailed);
-          continue;
-        }
-        _previewedIosResults.add(key);
-        captures.addAll(result);
-      }
+    for (final result in results) {
+      if (!_previewedIosResults.add(result.eventKey)) continue;
+      captures.addAll(result.captures);
     }
     if (captures.isNotEmpty) _showCaptures(captures);
   }
@@ -157,6 +134,8 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
       ShareImportFailure.tooManyImages => 'Share up to 10 images at a time.',
       ShareImportFailure.inboxFull =>
         'The scanner is busy importing images. Try again shortly.',
+      ShareImportFailure.providerTimeout =>
+        'The image provider did not respond. Share the image again.',
       ShareImportFailure.decodeFailed => 'Could not import the shared image.',
     };
     // A cold-start intent can finish before the home scaffold has registered.

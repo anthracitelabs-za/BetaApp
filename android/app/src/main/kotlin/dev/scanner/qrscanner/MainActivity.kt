@@ -6,10 +6,12 @@ import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.AssetFileDescriptor
 import android.net.Uri
 import android.net.wifi.WifiNetworkSuggestion
 import android.os.Build
 import android.os.Bundle
+import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.Parcelable
@@ -27,11 +29,22 @@ import java.io.IOException
 import java.net.URI
 import java.net.URISyntaxException
 import java.util.UUID
+import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.Executors
+import java.util.concurrent.FutureTask
+import java.util.concurrent.RejectedExecutionException
+import java.util.concurrent.ScheduledFuture
+import java.util.concurrent.ScheduledThreadPoolExecutor
+import java.util.concurrent.Semaphore
+import java.util.concurrent.ThreadPoolExecutor
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.atomic.AtomicReference
 
 class MainActivity : FlutterActivity() {
     private var shareChannel: MethodChannel? = null
     private var actionsChannel: MethodChannel? = null
+    private var storageChannel: MethodChannel? = null
     private var pendingWifiReply: MethodChannel.Result? = null
 
     override fun configureFlutterEngine(flutterEngine: FlutterEngine) {
@@ -44,6 +57,26 @@ class MainActivity : FlutterActivity() {
             flutterEngine.dartExecutor.binaryMessenger,
             "dev.scanner.qrscanner/actions",
         ).also { it.setMethodCallHandler(::performAction) }
+        storageChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            "dev.scanner.qrscanner/storage",
+        ).also { channel ->
+            channel.setMethodCallHandler { call, reply ->
+                if (call.method != "databaseDirectory") {
+                    reply.notImplemented()
+                } else {
+                    try {
+                        val directory = File(applicationContext.noBackupFilesDir, "scanner")
+                        if (!directory.isDirectory && !directory.mkdirs() && !directory.isDirectory) {
+                            throw IOException("Private storage unavailable.")
+                        }
+                        reply.success(directory.canonicalPath)
+                    } catch (_: Exception) {
+                        reply.error("privateStorageUnavailable", null, null)
+                    }
+                }
+            }
+        }
     }
 
     override fun cleanUpFlutterEngine(flutterEngine: FlutterEngine) {
@@ -53,6 +86,8 @@ class MainActivity : FlutterActivity() {
         actionsChannel = null
         pendingWifiReply?.respond("failed")
         pendingWifiReply = null
+        storageChannel?.setMethodCallHandler(null)
+        storageChannel = null
         super.cleanUpFlutterEngine(flutterEngine)
     }
 
@@ -274,8 +309,33 @@ private object AndroidShareInbox {
     private const val maxAgeMs = 24 * 60 * 60 * 1000L
     private val mimeTypes = setOf("image/png", "image/jpeg", "image/heic", "image/heif", "image/*")
 
-    // Staging, snapshots and acknowledgements share the same FIFO worker.
+    private const val providerTimeoutSeconds = 15L
+
+    // Owns pending tickets, reservations and acknowledgements.
+    // Never performs content-provider I/O directly.
     private val worker = Executors.newSingleThreadExecutor()
+
+    private fun boundedPool(threads: Int) = ThreadPoolExecutor(
+        threads,
+        threads,
+        0L,
+        TimeUnit.MILLISECONDS,
+        ArrayBlockingQueue<Runnable>(pendingLimit),
+        ThreadPoolExecutor.AbortPolicy(),
+    )
+
+    private val providerWorker = boundedPool(2)
+    private val closeWorker = boundedPool(2)
+    private val cancellationWorker = boundedPool(2)
+
+    private val deadlines = ScheduledThreadPoolExecutor(1).apply {
+        removeOnCancelPolicy = true
+    }
+
+    private val admission = Semaphore(pendingLimit)
+    private val overflowScheduled = AtomicBoolean(false)
+    // Accessed only by the queue worker.
+    private var inFlight = 0
     private val main = Handler(Looper.getMainLooper())
     private val pending = linkedMapOf<String, Ticket>()
     private val connections = linkedMapOf<MethodChannel, Any>()
@@ -348,24 +408,56 @@ private object AndroidShareInbox {
     }
 
     fun receive(context: Context, intent: Intent) {
-        if (intent.action != Intent.ACTION_SEND && intent.action != Intent.ACTION_SEND_MULTIPLE) return
+        if (
+            intent.action != Intent.ACTION_SEND &&
+            intent.action != Intent.ACTION_SEND_MULTIPLE
+        ) return
+
+        if (!admission.tryAcquire()) {
+            if (overflowScheduled.compareAndSet(false, true)) {
+                worker.execute {
+                    try {
+                        reject("inboxFull")
+                        notifyAvailable()
+                    } finally {
+                        overflowScheduled.set(false)
+                    }
+                }
+            }
+            return
+        }
+
         val request = Intent(intent)
+
         worker.execute {
-            prune(context)
             try {
+                prune(context)
                 if (request.type !in mimeTypes) throw Rejected("unsupportedImage")
                 val uris = readUris(request)
-                if (pending.size + uris.size > pendingLimit) throw Rejected("inboxFull")
+
+                // Reserve one ticket for an overflow notification.
+                if (pending.size + inFlight + uris.size > pendingLimit - 1) {
+                    throw Rejected("inboxFull")
+                }
+
+                inFlight += uris.size
                 for (uri in uris) {
-                    enqueue(stage(context, request.flags, uri))
+                    submitProviderRead(context, request.flags, uri)
                 }
             } catch (error: Rejected) {
                 reject(error.code)
             } catch (_: RuntimeException) {
-                // An exported receiver can be sent an invalid Parcelable payload.
                 reject("decodeFailed")
+            } finally {
+                admission.release()
+                notifyAvailable()
             }
-            main.post { channel?.invokeMethod("sharedImagesAvailable", null) }
+        }
+    }
+
+    private fun notifyAvailable() {
+        main.post {
+            channel?.invokeMethod("sharedImagesAvailable", null)
         }
     }
 
@@ -386,7 +478,96 @@ private object AndroidShareInbox {
         return items.filterIsInstance<Uri>().distinct()
     }
 
-    private fun stage(context: Context, flags: Int, uri: Uri): Ticket {
+    private fun submitProviderRead(
+        context: Context,
+        flags: Int,
+        uri: Uri,
+    ) {
+        val finished = AtomicBoolean(false)
+        val signal = CancellationSignal()
+        val activeAsset = AtomicReference<AssetFileDescriptor?>(null)
+        val destination = AtomicReference<File?>(null)
+        val timer = AtomicReference<ScheduledFuture<*>?>(null)
+
+        fun finish(ticket: Ticket): Boolean {
+            if (!finished.compareAndSet(false, true)) {
+                ticket.file?.delete()
+                return false
+            }
+
+            timer.get()?.cancel(false)
+
+            worker.execute {
+                inFlight--
+                enqueue(ticket)
+                notifyAvailable()
+            }
+
+            return true
+        }
+
+        val task = FutureTask<Unit> {
+            try {
+                val ticket = stage(
+                    context,
+                    flags,
+                    uri,
+                    signal,
+                    activeAsset,
+                    destination,
+                    finished,
+                )
+                finish(ticket)
+            } catch (_: Exception) {
+                finish(Ticket(error = "decodeFailed"))
+            }
+        }
+
+        val deadline = deadlines.schedule({
+            if (finish(Ticket(error = "providerTimeout"))) {
+                task.cancel(true)
+                providerWorker.remove(task)
+                destination.get()?.delete()
+
+                try {
+                    closeWorker.execute {
+                        runCatching {
+                            activeAsset.getAndSet(null)?.close()
+                        }
+                    }
+                } catch (_: RejectedExecutionException) {
+                    // The timed-out result has already been delivered.
+                }
+
+                try {
+                    cancellationWorker.execute {
+                        runCatching { signal.cancel() }
+                    }
+                } catch (_: RejectedExecutionException) {
+                    // Keep cancellation work bounded.
+                }
+            }
+        }, providerTimeoutSeconds, TimeUnit.SECONDS)
+
+        timer.set(deadline)
+
+        try {
+            providerWorker.execute(task)
+        } catch (_: RejectedExecutionException) {
+            task.cancel(false)
+            finish(Ticket(error = "inboxFull"))
+        }
+    }
+
+    private fun stage(
+        context: Context,
+        flags: Int,
+        uri: Uri,
+        signal: CancellationSignal,
+        activeAsset: AtomicReference<AssetFileDescriptor?>,
+        destination: AtomicReference<File?>,
+        finished: AtomicBoolean,
+    ): Ticket {
         if (uri.scheme != ContentResolver.SCHEME_CONTENT || uri.authority.isNullOrEmpty()) {
             return Ticket(error = "unsupportedScheme")
         }
@@ -399,7 +580,8 @@ private object AndroidShareInbox {
             ) {
                 throw Rejected("expiredAccess")
             }
-            Ticket(file = copyImage(context, uri))
+
+            Ticket(file = copyImage(context, uri, signal, activeAsset, destination, finished))
         } catch (_: SecurityException) {
             Ticket(error = "expiredAccess")
         } catch (_: FileNotFoundException) {
@@ -408,47 +590,72 @@ private object AndroidShareInbox {
             Ticket(error = error.code)
         } catch (_: IOException) {
             Ticket(error = "decodeFailed")
-        } catch (_: IllegalArgumentException) {
+        } catch (_: RuntimeException) {
             Ticket(error = "decodeFailed")
         }
     }
 
-    private fun copyImage(context: Context, uri: Uri): File {
+    private fun copyImage(
+        context: Context,
+        uri: Uri,
+        signal: CancellationSignal,
+        activeAsset: AtomicReference<AssetFileDescriptor?>,
+        destination: AtomicReference<File?>,
+        finished: AtomicBoolean,
+    ): File {
         val directory = File(context.cacheDir, stagingName)
-        if (!directory.isDirectory && !directory.mkdir()) throw IOException("Unable to open image staging.")
-        var destination: File? = null
+        if (!directory.isDirectory && !directory.mkdir() && !directory.isDirectory) {
+            throw IOException("Unable to open image staging.")
+        }
+
+        val staged = File.createTempFile("share-", ".img", directory)
+        destination.set(staged)
         var complete = false
         try {
-            val input = context.contentResolver.openInputStream(uri) ?: throw Rejected("expiredAccess")
-            input.use { source ->
-                val staged = File.createTempFile("share-", ".img", directory)
-                destination = staged
-                staged.outputStream().use { output ->
-                    val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
-                    var bytes = 0
-                    while (true) {
-                        val count = source.read(buffer)
-                        if (count < 0) break
-                        if (count == 0) throw Rejected("decodeFailed")
-                        bytes += count
-                        if (bytes > byteLimit) throw Rejected("imageTooLarge")
-                        output.write(buffer, 0, count)
+            if (finished.get()) throw Rejected("providerTimeout")
+            signal.throwIfCanceled()
+            val asset = context.contentResolver.openAssetFileDescriptor(uri, "r", signal)
+                ?: throw Rejected("expiredAccess")
+            activeAsset.set(asset)
+            try {
+                asset.use { descriptor ->
+                    if (finished.get()) throw Rejected("providerTimeout")
+                    if (descriptor.length > byteLimit) throw Rejected("imageTooLarge")
+                    descriptor.createInputStream().use { source ->
+                        staged.outputStream().use { output ->
+                            val buffer = ByteArray(DEFAULT_BUFFER_SIZE)
+                            var bytes = 0
+                            while (true) {
+                                if (finished.get()) throw Rejected("providerTimeout")
+                                signal.throwIfCanceled()
+                                val remaining = byteLimit - bytes + 1
+                                val count = source.read(buffer, 0, minOf(buffer.size, remaining))
+                                if (finished.get()) throw Rejected("providerTimeout")
+                                if (count < 0) break
+                                if (count == 0) throw Rejected("decodeFailed")
+                                bytes += count
+                                if (bytes > byteLimit) throw Rejected("imageTooLarge")
+                                output.write(buffer, 0, count)
+                            }
+                            if (bytes == 0) throw Rejected("decodeFailed")
+                        }
                     }
-                    if (bytes == 0) throw Rejected("decodeFailed")
                 }
+            } finally {
+                activeAsset.compareAndSet(asset, null)
             }
+
+            if (finished.get()) throw Rejected("providerTimeout")
             complete = true
-            return checkNotNull(destination)
+            return staged
         } finally {
-            if (!complete) destination?.delete()
+            if (!complete) staged.delete()
         }
     }
 
     private fun reject(code: String) {
-        if (pending.size < pendingLimit) {
+        if (pending.size + inFlight < pendingLimit && pending.values.none { it.error == code }) {
             enqueue(Ticket(error = code))
-        } else if (pending.values.none { it.error == "inboxFull" }) {
-            enqueue(Ticket(error = "inboxFull"))
         }
     }
 

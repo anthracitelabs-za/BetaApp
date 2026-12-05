@@ -117,6 +117,40 @@ void main() {
     }
   });
 
+  test('selects preferred repeated vCard properties', () {
+    const raw =
+        'BEGIN:VCARD\n'
+        'VERSION:4.0\n'
+        'FN:Example Contact\n'
+        'TEL;PREF=2:+27110000001\n'
+        'TEL;PREF=1:+27110000002\n'
+        'EMAIL;PREF=2:home@example.invalid\n'
+        'EMAIL;PREF=1:work@example.invalid\n'
+        'END:VCARD';
+    final result = parse(raw);
+    expect(result.kind, PayloadKind.contact);
+    expect(result.raw, raw);
+    expect((result.action as UseFields).values, {
+      'name': 'Example Contact',
+      'number': '+27110000002',
+      'email': 'work@example.invalid',
+    });
+  });
+
+  test('uses the first repeated field when preference is absent', () {
+    const raw =
+        'BEGIN:VCARD\n'
+        'VERSION:3.0\n'
+        'FN:Example Contact\n'
+        'TEL;TYPE=HOME:+27110000001\n'
+        'TEL;TYPE=WORK:+27110000002\n'
+        'END:VCARD';
+    final result = parse(raw);
+    expect(result.kind, PayloadKind.contact);
+    expect(result.raw, raw);
+    expect((result.action as UseFields).values['number'], '+27110000001');
+  });
+
   testWidgets('shows the encoded host and exact link before Open and Copy', (
     tester,
   ) async {
@@ -211,8 +245,22 @@ void main() {
         {
           'eventKey': 'synthetic-result',
           'captures': [
-            {'raw': url, 'format': 'qrCode'},
-            {'raw': '00012345', 'format': 'ean8'},
+            {
+              'raw': url,
+              'format': 'qrCode',
+              'left': 0.1,
+              'top': 0.1,
+              'right': 0.4,
+              'bottom': 0.4,
+            },
+            {
+              'raw': '00012345',
+              'format': 'ean8',
+              'left': 0.5,
+              'top': 0.5,
+              'right': 0.9,
+              'bottom': 0.9,
+            },
           ],
         },
       ];
