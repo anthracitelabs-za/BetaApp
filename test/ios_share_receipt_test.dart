@@ -70,11 +70,9 @@ void main() {
     });
 
     IosShareInbox reader() => IosShareInbox(
-      recordReceipt: (result) => recordIosShareReceipt(
-        database,
-        result,
-        recordedAtMs: 1000,
-      ),
+      recordReceipt: (result) async {
+        await recordIosShareReceipt(database, result, recordedAtMs: 1000);
+      },
       onFailure: () => failures++,
     );
 
