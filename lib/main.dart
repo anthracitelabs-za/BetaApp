@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qrscanner/batch/batch_page.dart';
+import 'package:qrscanner/batch/batch_repository.dart';
 import 'package:qrscanner/create/qr_page.dart';
 import 'package:qrscanner/library/library_page.dart';
 import 'package:qrscanner/library/library_repository.dart';
@@ -148,7 +150,7 @@ class _ScannerHomeState extends State<_ScannerHome> {
           ? const SizedBox.shrink()
           : widget.cameraBuilder?.call(context) ??
                 CameraPage(
-                  capturePort: _LibraryCapturePort(_recordScan),
+                  onCapture: (capture) => unawaited(_recordScan(capture)),
                   decodeImage: widget.decodeImage,
                 ),
       bottomNavigationBar: SafeArea(
@@ -170,6 +172,13 @@ class _ScannerHomeState extends State<_ScannerHome> {
                     : () => _open(LibraryPage(repository: widget.library)),
               ),
               IconButton(
+                tooltip: 'Batches',
+                icon: const Icon(Icons.inventory_2_outlined),
+                onPressed: _openingPage
+                    ? null
+                    : () => _open(BatchPage(repository: BatchRepository())),
+              ),
+              IconButton(
                 tooltip: 'Settings',
                 icon: const Icon(Icons.settings_outlined),
                 onPressed: _openingPage
@@ -188,35 +197,6 @@ class _ScannerHomeState extends State<_ScannerHome> {
       ),
     );
   }
-}
-
-class _LibraryCapturePort extends MobileCapturePort {
-  _LibraryCapturePort(this._record);
-
-  final Future<void> Function(Capture) _record;
-  bool _armed = false;
-
-  @override
-  Future<void> start() async {
-    await super.start();
-    _armed = true;
-  }
-
-  @override
-  Future<void> stop() {
-    _armed = false;
-    return super.stop();
-  }
-
-  @override
-  Stream<List<Capture>> get captures => super.captures.map((frame) {
-    if (_armed && frame.isNotEmpty) {
-      // CameraPage accepts the first code and stops the port for each scan.
-      _armed = false;
-      unawaited(_record(frame.first));
-    }
-    return frame;
-  });
 }
 
 class _SharedScannerHome extends StatefulWidget {
