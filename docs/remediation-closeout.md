@@ -13,8 +13,8 @@ main pass. Earlier PR success is not evidence for the combined tree.
   state and an already-dispatched result. It is not a real OS process-kill test.
 - Android share: bounded queue, worker isolation and timeout, tested in PR #16.
 - iOS: the share extension calls the same SSID-only, local-only, 120-second
-  pasteboard writer exercised by the Runner native test. The test shifts its
-  synthetic clock to exercise the OS expiration in seconds; it never uses a
+  pasteboard writer exercised by the Runner native test. The test exercises the
+  production 120-second OS expiration; it never uses a
   real network password or personal clipboard data.
 - Storage: SQLite and its sidecars are in the native private directory.
   Android also excludes all eligible cloud and device-transfer domains in
@@ -101,3 +101,14 @@ and there are no trusted-artifact exceptions. The picker lock records 281
 dependency coordinates. This is a bootstrap checksum baseline, not independent
 publisher authentication. CI must now pass strict builds without writing or
 refreshing the baseline. The baseline generation workflow is manual only.
+
+### Cold-cache baseline supplement
+
+Run 47564422849 (artifact 15951344502) generated six additional metadata
+checksums on an isolated Gradle home, preserving all existing entries and the
+picker lockfile. The ZIP SHA-256 is
+c4c9befbf5e9072194790dac9bd4d3f8fb948c47a6a4b3bb3a0206199d2b6f6b.
+The imported verification metadata has Git blob ID
+c53b1075aff5d02f88002373be141e1814c1574e and 1,698 checksum entries. Strict
+fresh-runner builds must pass before merge. Candidate generation is again
+manual-only; the temporary collection branch is not intended for main.

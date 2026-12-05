@@ -1,8 +1,6 @@
 name: Android dependency baseline (review only)
 
 on:
-  push:
-    branches: [ci/review-cold-baseline]
   workflow_dispatch:
 
 permissions:
