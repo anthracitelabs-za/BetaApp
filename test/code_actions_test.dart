@@ -110,8 +110,14 @@ void main() {
     );
     final request = calls.single.arguments as Map<Object?, Object?>;
     final args = request['args'] as Map<Object?, Object?>;
-    expect(args['startMillis'], DateTime.utc(2026, 12, 7, 9).millisecondsSinceEpoch);
-    expect(args['endMillis'], DateTime.utc(2026, 12, 7, 12).millisecondsSinceEpoch);
+    expect(
+      args['startMillis'],
+      DateTime.utc(2026, 12, 7, 9).millisecondsSinceEpoch,
+    );
+    expect(
+      args['endMillis'],
+      DateTime.utc(2026, 12, 7, 12).millisecondsSinceEpoch,
+    );
   });
 
   test('does not invent a timed calendar end', () async {

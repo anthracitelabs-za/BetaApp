@@ -397,20 +397,41 @@ class _Parser {
       'SUMMARY',
       'DTSTART',
       'DTEND',
+      'DURATION',
       'LOCATION',
       'DESCRIPTION',
+      'RRULE',
+      'RDATE',
+      'EXDATE',
+      'EXRULE',
+      'RECURRENCE-ID',
     });
     if (fields == null || fields['DTSTART'] == null) return null;
-    final start = fields['DTSTART']!;
-    final end = fields['DTEND'];
-    final startTime = _icalTime(start);
-    final endTime = end == null ? null : _icalTime(end);
-    if (startTime == null ||
-        (end != null &&
-            (endTime == null ||
-                start.length != end.length ||
-                !endTime.isAfter(startTime))))
+    if (fields.keys.any(
+      const {'RRULE', 'RDATE', 'EXDATE', 'EXRULE', 'RECURRENCE-ID'}.contains,
+    )) {
       return null;
+    }
+    final start = fields['DTSTART']!;
+    final startTime = _icalTime(start);
+    if (startTime == null) return null;
+    var end = fields['DTEND'];
+    final duration = fields['DURATION'];
+    if (duration != null) {
+      if (end != null) return null;
+      end = _durationEnd(start, startTime, duration);
+      if (end == null) return null;
+    }
+    // Timed events without an explicit end or duration have zero duration.
+    // Native editors require a strictly later end.
+    if (end == null && start.length != 8) return null;
+    final endTime = end == null ? null : _icalTime(end);
+    if (end != null &&
+        (endTime == null ||
+            start.length != end.length ||
+            !endTime.isAfter(startTime))) {
+      return null;
+    }
     final title = fields['SUMMARY'];
     return _fields(PayloadKind.calendar, title ?? start, {
       'start': start,
@@ -530,9 +551,11 @@ Map<String, String>? _lineFields(
   final lines = value.replaceAll(_fold, '').split(RegExp(r'\r?\n'));
   if (lines.length < 3 ||
       lines.first.toUpperCase() != 'BEGIN:$block' ||
-      lines.last.toUpperCase() != 'END:$block')
+      lines.last.toUpperCase() != 'END:$block') {
     return null;
+  }
   final fields = <String, String>{};
+  final preferences = <String, int>{};
   for (final line in lines.skip(1).take(lines.length - 2)) {
     final colon = line.indexOf(':');
     if (colon < 1 || _control.hasMatch(line)) return null;
@@ -540,16 +563,45 @@ Map<String, String>? _lineFields(
     final name = property.split(';').first;
     if (name == 'BEGIN' || name == 'END') return null;
     if (!selected.contains(name)) continue;
+    final field = line.substring(colon + 1);
+    final repeatable = block == 'VCARD' && (name == 'TEL' || name == 'EMAIL');
+    if (repeatable) {
+      final preference = _vCardPreference(property);
+      if (!fields.containsKey(name) || preference < preferences[name]!) {
+        fields[name] = field;
+        preferences[name] = preference;
+      }
+      continue;
+    }
     if (fields.containsKey(name)) return null;
     if ((name == 'DTSTART' || name == 'DTEND') &&
         property != name &&
-        property != '$name;VALUE=DATE')
+        property != '$name;VALUE=DATE') {
       return null;
-    final field = line.substring(colon + 1);
+    }
+    if (name == 'DURATION' && property != name) return null;
     if (property.endsWith(';VALUE=DATE') && field.length != 8) return null;
     fields[name] = field;
   }
   return fields;
+}
+
+int _vCardPreference(String property) {
+  var preference = 101;
+  for (final parameter in property.split(';').skip(1)) {
+    if (parameter.startsWith('PREF=')) {
+      final number = int.tryParse(parameter.substring(5));
+      if (number != null && number >= 1 && number <= 100) {
+        if (number < preference) preference = number;
+      }
+    } else if (parameter == 'PREF') {
+      preference = 1;
+    } else if (parameter.startsWith('TYPE=')) {
+      final types = parameter.substring(5).replaceAll('"', '').split(',');
+      if (types.contains('PREF')) preference = 1;
+    }
+  }
+  return preference;
 }
 
 DateTime? _icalTime(String value) {
@@ -570,4 +622,44 @@ DateTime? _icalTime(String value) {
           time.second == second
       ? time
       : null;
+}
+
+String? _durationEnd(String start, DateTime startTime, String duration) {
+  final allDay = start.length == 8;
+  if (!allDay && !start.endsWith('Z')) return null;
+  final week = RegExp(r'^\+?P([0-9]{1,6})W$').firstMatch(duration);
+  final parts = RegExp(
+    r'^\+?P(?:([0-9]{1,6})D)?'
+    r'(?:T(?:([0-9]{1,6})H)?'
+    r'(?:([0-9]{1,6})M)?'
+    r'(?:([0-9]{1,6})S)?)?$',
+  ).firstMatch(duration);
+  if (week == null && parts == null) return null;
+  int number(String? value) => int.tryParse(value ?? '') ?? 0;
+  final days = week != null ? number(week[1]) * 7 : number(parts?[1]);
+  final hours = number(parts?[2]);
+  final minutes = number(parts?[3]);
+  final seconds = number(parts?[4]);
+  if (duration.contains('T') &&
+      parts?[2] == null &&
+      parts?[3] == null &&
+      parts?[4] == null) {
+    return null;
+  }
+  if (allDay && duration.contains('T')) return null;
+  final offset = Duration(
+    days: days,
+    hours: hours,
+    minutes: minutes,
+    seconds: seconds,
+  );
+  if (offset <= Duration.zero) return null;
+  final end = startTime.add(offset);
+  if (end.year < 1 || end.year > 9999) return null;
+  String two(int value) => value.toString().padLeft(2, '0');
+  final date =
+      '${end.year.toString().padLeft(4, '0')}'
+      '${two(end.month)}${two(end.day)}';
+  if (allDay) return date;
+  return '${date}T${two(end.hour)}${two(end.minute)}${two(end.second)}Z';
 }
