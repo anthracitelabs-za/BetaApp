@@ -29,9 +29,39 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Verify vendored picker provenance
+        run: python3 tool/verify-vendored-picker.py
       - name: Install pinned Flutter
         run: pwsh -NoProfile -File tool/install-flutter.ps1
       - name: Restore locked dependencies
         run: pwsh -NoProfile -File tool/bootstrap.ps1
       - name: Verify core
         run: pwsh -NoProfile -File tool/verify.ps1 -Check Core
+
+  android-native:
+    name: Android native build and picker tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Verify vendored picker provenance
+        run: python3 tool/verify-vendored-picker.py
+      - name: Install pinned Flutter
+        run: pwsh -NoProfile -File tool/install-flutter.ps1
+      - name: Restore locked dependencies
+        run: pwsh -NoProfile -File tool/bootstrap.ps1
+      - name: Build Android debug APK
+        run: |
+          flutter build apk --debug --dart-define=QRSCANNER_TEST_MODE=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Test bounded Android picker
+        working-directory: android
+        run: |
+          ./gradlew :image_picker_android:testDebugUnitTest --tests io.flutter.plugins.imagepicker.BetaAppBoundedImageTest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
