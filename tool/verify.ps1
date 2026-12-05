@@ -111,7 +111,18 @@ function Test-IosShare {
 
 function Test-AndroidFlow {
     $null = Get-AndroidAdb
-    Invoke-Checked flutter @('test', 'integration_test/scanner_flow_test.dart', '-d', 'emulator-5554', '--dart-define=QRSCANNER_TEST_MODE=true')
+    $test = 'integration_test/scanner_flow_test.dart'
+    $deviceArgs = @('-d', 'emulator-5554', '--dart-define=QRSCANNER_TEST_MODE=true')
+    & flutter test $test @deviceArgs 2>&1 | Tee-Object -Variable testOutput
+    $testExit = $LASTEXITCODE
+    if ($testExit -eq 0) { return }
+
+    if (($testOutput -join [char]10) -notmatch 'Failed to load [^\r\n]+: Failed to start Dart Development Service\b') {
+        throw "flutter failed with exit code $testExit."
+    }
+
+    Write-Warning 'Dart Development Service failed before the test loaded. Running the same flow through the Flutter device driver.'
+    Invoke-Checked flutter (@('drive', '--no-dds', '--driver=integration_test/scanner_flow_driver.dart', "--target=$test") + $deviceArgs)
 }
 
 function Test-IosFlow {
