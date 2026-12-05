@@ -16,6 +16,7 @@ enum ShareImportFailure {
   unsupportedImage,
   tooManyImages,
   inboxFull,
+  providerTimeout,
   decodeFailed,
 }
 

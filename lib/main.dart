@@ -134,6 +134,8 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
       ShareImportFailure.tooManyImages => 'Share up to 10 images at a time.',
       ShareImportFailure.inboxFull =>
         'The scanner is busy importing images. Try again shortly.',
+      ShareImportFailure.providerTimeout =>
+        'The image provider did not respond. Share the image again.',
       ShareImportFailure.decodeFailed => 'Could not import the shared image.',
     };
     // A cold-start intent can finish before the home scaffold has registered.
