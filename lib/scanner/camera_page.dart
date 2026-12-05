@@ -4,6 +4,8 @@ import 'dart:io';
 import 'package:material_ui/material_ui.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
 import 'package:qrscanner/scanner/gallery_decoder.dart';
+import 'package:qrscanner/scanner/payload.dart';
+import 'package:qrscanner/scanner/result_page.dart';
 
 class CameraPage extends StatefulWidget {
   const CameraPage({
@@ -220,6 +222,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   @override
   Widget build(BuildContext context) {
     final showControls = _running && _canCapture;
+    final result = _result;
     return Scaffold(
       appBar: AppBar(
         title: const Text('Scanner'),
@@ -247,15 +250,35 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                   if (!showControls)
                     Material(
                       color: Theme.of(context).colorScheme.surface,
-                      child: Center(
-                        child: SingleChildScrollView(
-                          padding: const EdgeInsets.all(24),
-                          child: ConstrainedBox(
-                            constraints: const BoxConstraints(maxWidth: 640),
-                            child: _buildStatus(context),
-                          ),
-                        ),
-                      ),
+                      child: result != null
+                          ? ResultPreview(
+                              capture: result,
+                              footer: [
+                                if (_galleryResults != null)
+                                  FilledButton(
+                                    onPressed: () =>
+                                        setState(() => _result = null),
+                                    child: const Text('Back to codes'),
+                                  ),
+                                FilledButton(
+                                  onPressed: _importingImage
+                                      ? null
+                                      : _scanAgain,
+                                  child: const Text('Scan again'),
+                                ),
+                              ],
+                            )
+                          : Center(
+                              child: SingleChildScrollView(
+                                padding: const EdgeInsets.all(24),
+                                child: ConstrainedBox(
+                                  constraints: const BoxConstraints(
+                                    maxWidth: 640,
+                                  ),
+                                  child: _buildStatus(context),
+                                ),
+                              ),
+                            ),
                     ),
                 ],
               ),
@@ -299,26 +322,6 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   }
 
   Widget _buildStatus(BuildContext context) {
-    if (_result case final result?) {
-      return Column(
-        mainAxisSize: MainAxisSize.min,
-        children: [
-          Text('Scan result', style: Theme.of(context).textTheme.titleLarge),
-          const SizedBox(height: 12),
-          SelectableText(result.raw, textAlign: TextAlign.center),
-          const SizedBox(height: 16),
-          if (_galleryResults != null)
-            FilledButton(
-              onPressed: () => setState(() => _result = null),
-              child: const Text('Back to codes'),
-            ),
-          FilledButton(
-            onPressed: _importingImage ? null : _scanAgain,
-            child: const Text('Scan again'),
-          ),
-        ],
-      );
-    }
     if (_galleryResults case final captures?) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -335,7 +338,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                 maxLines: 2,
                 overflow: TextOverflow.ellipsis,
               ),
-              subtitle: Text(capture.format),
+              subtitle: Text(normalizeBarcodeFormat(capture.format)),
               onTap: () => setState(() => _result = capture),
             ),
           const SizedBox(height: 16),
