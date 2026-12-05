@@ -4,6 +4,8 @@ import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:qrscanner/batch/batch_controller.dart';
 import 'package:qrscanner/batch/batch_repository.dart';
+import 'package:qrscanner/exchange/exchange_page.dart';
+import 'package:qrscanner/exchange/scan_exchange.dart';
 import 'package:qrscanner/scanner/camera_page.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
 
@@ -232,6 +234,19 @@ class _BatchReviewState extends State<_BatchReview> {
   void _notice(String text) =>
       ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
 
+  Future<void> _openExchange(BatchSession session) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ExchangePage(
+          scope: ExchangeScope.batch(session.id),
+          access: widget.access,
+          allowImport: session.closedAtMs == null,
+        ),
+      ),
+    );
+    if (mounted) _refresh();
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Review batch')),
@@ -302,6 +317,10 @@ class _BatchReviewState extends State<_BatchReview> {
                   TextButton(
                     onPressed: changes ? () => _rename(session) : null,
                     child: const Text('Rename'),
+                  ),
+                  TextButton(
+                    onPressed: _busy ? null : () => _openExchange(session),
+                    child: const Text('Import and export'),
                   ),
                   if (session.closedAtMs == null)
                     TextButton(

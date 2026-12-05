@@ -1,8 +1,11 @@
 import 'dart:async';
 import 'dart:typed_data';
 
+import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:material_ui/material_ui.dart';
 import 'package:qrscanner/create/qr_maker.dart';
+import 'package:qrscanner/exchange/exchange_page.dart';
+import 'package:qrscanner/exchange/scan_exchange.dart';
 import 'package:qrscanner/library/library_repository.dart';
 import 'package:qrscanner/scanner/payload.dart';
 import 'package:qrscanner/scanner/result_page.dart';
@@ -10,9 +13,10 @@ import 'package:qrscanner/scanner/result_page.dart';
 enum _LibrarySection { history, favorites, created }
 
 class LibraryPage extends StatefulWidget {
-  const LibraryPage({super.key, required this.repository});
+  const LibraryPage({super.key, required this.repository, this.access});
 
   final LibraryRepository repository;
+  final ValueListenable<bool>? access;
 
   @override
   State<LibraryPage> createState() => _LibraryPageState();
@@ -153,11 +157,32 @@ class _LibraryPageState extends State<LibraryPage> {
     );
   }
 
+  Future<void> _openExchange({int? recordId}) async {
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (_) => ExchangePage(
+          scope: ExchangeScope.history(recordId: recordId),
+          access: widget.access,
+        ),
+      ),
+    );
+    if (mounted && recordId == null) await _load();
+  }
+
   @override
   Widget build(BuildContext context) {
     final created = _section == _LibrarySection.created;
     return Scaffold(
-      appBar: AppBar(title: const Text('Library')),
+      appBar: AppBar(
+        title: const Text('Library'),
+        actions: [
+          IconButton(
+            tooltip: 'Import and export scans',
+            onPressed: _openExchange,
+            icon: const Icon(Icons.import_export),
+          ),
+        ],
+      ),
       body: SafeArea(
         child: Center(
           child: ConstrainedBox(
@@ -234,6 +259,7 @@ class _LibraryPageState extends State<LibraryPage> {
                       delete: () => _mutate(
                         () => widget.repository.deleteHistory(record.id),
                       ),
+                      export: () => _openExchange(recordId: record.id),
                     ),
                 if (_more)
                   OutlinedButton(
@@ -260,11 +286,13 @@ class _HistoryTile extends StatelessWidget {
     required this.open,
     required this.favorite,
     required this.delete,
+    required this.export,
   });
 
   final HistoryRecord record;
   final VoidCallback open;
   final VoidCallback favorite;
+  final VoidCallback export;
   final VoidCallback delete;
 
   @override
@@ -280,7 +308,16 @@ class _HistoryTile extends StatelessWidget {
       onTap: open,
       trailing: PopupMenuButton<String>(
         tooltip: 'Scan actions',
-        onSelected: (action) => action == 'favorite' ? favorite() : delete(),
+        onSelected: (action) {
+          switch (action) {
+            case 'favorite':
+              favorite();
+            case 'export':
+              export();
+            case 'delete':
+              delete();
+          }
+        },
         itemBuilder: (context) => [
           PopupMenuItem(
             value: 'favorite',
@@ -288,6 +325,7 @@ class _HistoryTile extends StatelessWidget {
               record.favorite ? 'Remove from Favorites' : 'Add to Favorites',
             ),
           ),
+          const PopupMenuItem(value: 'export', child: Text('Export scan')),
           const PopupMenuItem(value: 'delete', child: Text('Delete scan')),
         ],
       ),
