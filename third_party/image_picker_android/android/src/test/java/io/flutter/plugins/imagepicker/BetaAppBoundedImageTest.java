@@ -171,7 +171,8 @@ public class BetaAppBoundedImageTest {
     ExecutorService executor = Executors.newSingleThreadExecutor();
     File selected = null;
     try {
-      byte[] original = new byte[] {1, 2, 3};
+      byte[] original = android.util.Base64.decode(
+          "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAIAAACQd1PeAAAADElEQVR4nGNgYGAAAAAEAAH2FzhVAAAAAElFTkSuQmCC", android.util.Base64.DEFAULT);
       Uri uri = Uri.parse("content://fixture/recovered");
       Shadows.shadowOf(activity.getContentResolver()).registerInputStream(
           uri, new ByteArrayInputStream(original));

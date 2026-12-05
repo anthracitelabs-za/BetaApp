@@ -3,7 +3,9 @@
         android:label="qrscanner"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher"
-        android:allowBackup="false">
+        android:allowBackup="false"
+        android:fullBackupContent="@xml/scanner_backup_rules"
+        android:dataExtractionRules="@xml/scanner_data_extraction_rules">
         <activity
             android:name=".MainActivity"
             android:exported="true"

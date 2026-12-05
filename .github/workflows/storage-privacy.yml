@@ -4,12 +4,9 @@ on:
   pull_request:
     branches:
       - main
-    paths:
-      - 'integration_test/privacy_storage_test.dart'
-      - 'lib/data/scanner_database.dart'
-      - 'android/app/src/main/**'
-      - 'ios/Runner/**'
-      - '.github/workflows/storage-privacy.yml'
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -46,8 +43,12 @@ jobs:
         run: flutter test integration_test/privacy_storage_test.dart -d emulator-5554 --dart-define=QRSCANNER_TEST_MODE=true
       - name: Verify APK backup policy
         run: |
-          "$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer" manifest print build/app/outputs/flutter-apk/app-debug.apk > "$RUNNER_TEMP/privacy-manifest.xml"
-          python3 -c 'import os, xml.etree.ElementTree as E; a=E.parse(os.environ["RUNNER_TEMP"]+"/privacy-manifest.xml").getroot().find("application"); assert a is not None and a.get("{http://schemas.android.com/apk/res/android}allowBackup") == "false"'
+          analyzer="$ANDROID_HOME/cmdline-tools/latest/bin/apkanalyzer"
+          apk=build/app/outputs/flutter-apk/app-debug.apk
+          "$analyzer" manifest print "$apk" > "$RUNNER_TEMP/privacy-manifest.xml"
+          "$analyzer" resources xml --file /res/xml/scanner_backup_rules.xml "$apk" > "$RUNNER_TEMP/legacy-backup.xml"
+          "$analyzer" resources xml --file /res/xml/scanner_data_extraction_rules.xml "$apk" > "$RUNNER_TEMP/extraction-rules.xml"
+          python3 tool/verify-android-backup.py "$RUNNER_TEMP/privacy-manifest.xml" "$RUNNER_TEMP/legacy-backup.xml" "$RUNNER_TEMP/extraction-rules.xml"
       - name: Stop emulator
         if: always()
         run: adb -s emulator-5554 emu kill || true
@@ -55,7 +56,7 @@ jobs:
   ios-storage:
     name: iOS simulator storage privacy
     runs-on: macos-26
-    timeout-minutes: 35
+    timeout-minutes: 45
     env:
       DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
     defaults:
@@ -89,4 +90,10 @@ jobs:
       - name: Verify storage on iOS
         run: |
           flutter test integration_test/privacy_storage_test.dart -d $env:PRIVACY_DEVICE --dart-define=QRSCANNER_TEST_MODE=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: Verify native clipboard expiration and backup flag
+        run: |
+          flutter build ios --simulator --debug --dart-define=QRSCANNER_TEST_MODE=true
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          xcodebuild test -workspace ios/Runner.xcworkspace -scheme Runner -configuration Debug -destination "id=$env:PRIVACY_DEVICE" -parallel-testing-enabled NO -only-testing:RunnerTests -derivedDataPath "$env:RUNNER_TEMP/privacy-xctest" CODE_SIGNING_ALLOWED=NO
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
