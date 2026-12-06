@@ -34,12 +34,15 @@ runs:
         ./gradlew --dependency-verification strict :image_picker_android:testDebugUnitTest --tests io.flutter.plugins.imagepicker.BetaAppBoundedImageTest
     - name: Build optimized ARM64 release APK
       shell: bash
-      run: flutter build apk --release --target-platform android-arm64
-    - name: Verify release dependencies and R8 mapping
+      run: |
+        # Gradle dependency verification defaults to strict. Do not reassemble
+        # without Flutter's ABI flags: that overwrites the verified APK.
+        flutter build apk --release --target-platform android-arm64 --split-per-abi
+        cp build/app/outputs/flutter-apk/app-arm64-v8a-release.apk build/app/outputs/flutter-apk/app-release.apk
+    - name: Verify dependency baseline and R8 mapping
       shell: bash
       run: |
         test -s build/app/outputs/mapping/release/mapping.txt
-        (cd android && ./gradlew --dependency-verification strict :app:assembleRelease)
         git diff --exit-code -- android/gradle/verification-metadata.xml third_party/image_picker_android/android/gradle.lockfile
     - name: Verify ARM64 APK and absence of debug components
       shell: bash
@@ -48,6 +51,7 @@ runs:
         apk=build/app/outputs/flutter-apk/app-release.apk
         contents=$(unzip -Z1 "$apk")
         abis=$(printf '%s\n' "$contents" | awk -F/ '$1 == "lib" && $3 ~ /\.so$/ {print $2}' | sort -u)
+        printf 'APK architectures: %s\n' "$abis"
         test "$abis" = arm64-v8a
         if grep -Ei 'libVkLayer|kernel_blob\.bin' <<< "$contents"; then exit 1; fi
         sha256sum "$apk"
