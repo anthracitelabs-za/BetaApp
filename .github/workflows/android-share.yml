@@ -52,5 +52,5 @@ jobs:
       - name: Test native inbox
         working-directory: android
         run: |
-          ./gradlew --dependency-verification strict :app:testDebugUnitTest --tests dev.scanner.qrscanner.AndroidShareInboxTest
+          ./gradlew --dependency-verification strict :app:testDebugUnitTest --tests dev.scanner.qrscanner.AndroidShareInboxTest --tests dev.scanner.qrscanner.AndroidClipboardTest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

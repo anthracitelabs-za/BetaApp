@@ -95,6 +95,55 @@ void main() {
     expect(find.text('00012345'), findsNothing);
     expect(find.text('00067890'), findsNothing);
   });
+
+  testWidgets('builds shared result rows on demand', (tester) async {
+    final previousPlatform = debugDefaultTargetPlatformOverride;
+    debugDefaultTargetPlatformOverride = TargetPlatform.android;
+    addTearDown(() {
+      messenger.setMockMethodCallHandler(androidShareChannel, null);
+      debugDefaultTargetPlatformOverride = previousPlatform;
+    });
+    var pending = true;
+    messenger.setMockMethodCallHandler(androidShareChannel, (call) async {
+      if (call.method == 'takeSharedImages') {
+        return [
+          if (pending)
+            {'eventKey': 'dense', 'path': File('dense.png').absolute.path},
+        ];
+      }
+      expect(call.method, 'acknowledgeShare');
+      pending = false;
+      return true;
+    });
+    await tester.pumpWidget(
+      ScannerApp(
+        library: _MemoryPreferencesRepository(),
+        cameraBuilder: (_) => const Text('Camera fixture'),
+        decodeImage: (_) async => [
+          for (var i = 0; i < 200; i++)
+            Capture(raw: 'result-$i', format: 'qrCode'),
+        ],
+      ),
+    );
+    await tester.pumpAndSettle();
+
+    final list = find.byType(ListView);
+    expect(find.text('result-0'), findsOneWidget);
+    expect(find.byType(ListTile).evaluate().length, lessThan(200));
+    expect(find.text('result-199'), findsNothing);
+    await tester.scrollUntilVisible(
+      find.text('result-199'),
+      500,
+      scrollable: find.descendant(of: list, matching: find.byType(Scrollable)),
+      maxScrolls: 40,
+    );
+    await tester.tap(find.text('result-199'));
+    await tester.pumpAndSettle();
+    expect(
+      tester.widget<ResultPreview>(find.byType(ResultPreview)).payload.raw,
+      'result-199',
+    );
+  });
 }
 
 class _MemoryPreferencesRepository extends LibraryRepository {

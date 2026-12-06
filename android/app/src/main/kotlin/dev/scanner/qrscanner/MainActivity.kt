@@ -2,6 +2,9 @@ package dev.scanner.qrscanner
 
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipDescription
+import android.content.ClipboardManager
 import android.content.ContentResolver
 import android.content.Context
 import android.content.Intent
@@ -15,6 +18,7 @@ import android.os.CancellationSignal
 import android.os.Handler
 import android.os.Looper
 import android.os.Parcelable
+import android.os.PersistableBundle
 import android.os.Process
 import android.provider.CalendarContract
 import android.provider.ContactsContract
@@ -261,6 +265,17 @@ class MainActivity : FlutterActivity() {
                 addWifiNetwork(args, reply)
                 return
             }
+            if (kind == "copyWifiName") {
+                val ssid = args.required("ssid", 4096)
+                val clipboard = getSystemService(ClipboardManager::class.java)
+                if (clipboard == null) {
+                    reply.respond("unsupported")
+                    return
+                }
+                clipboard.setPrimaryClip(wifiNameClip(ssid))
+                reply.respond("completed")
+                return
+            }
             val intent = when (kind) {
                 "browser" -> {
                     val url = args.required("url", 16384)
@@ -393,6 +408,14 @@ class MainActivity : FlutterActivity() {
         const val wifiRequestCode = 0x5152
     }
 }
+
+// Android 13+ hides sensitive clipboard previews; pasting remains explicit.
+internal fun wifiNameClip(ssid: String): ClipData =
+    ClipData.newPlainText("Network name", ssid).apply {
+        description.extras = PersistableBundle().apply {
+            putBoolean(ClipDescription.EXTRA_IS_SENSITIVE, true)
+        }
+    }
 
 private fun MethodChannel.Result.respond(status: String) = success(mapOf("status" to status))
 

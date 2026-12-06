@@ -127,6 +127,106 @@ void main() {
     expect(await original.exists(), isTrue);
   });
 
+  test('prunes only abandoned gallery staging', () async {
+    final now = DateTime.now();
+    final stale = now.subtract(const Duration(hours: 25));
+    Future<File> stagedFile(
+      String folder,
+      String name,
+      DateTime modified,
+    ) async {
+      final directory = Directory(path.join(staging.path, folder));
+      await directory.create();
+      final file = File(path.join(directory.path, name));
+      await file.writeAsBytes(base64Decode(_png));
+      await file.setLastModified(modified);
+      return file;
+    }
+
+    final abandoned = await stagedFile(
+      'qrscanner-gallery-abandoned',
+      'selected.png',
+      stale,
+    );
+    final active = await stagedFile(
+      'qrscanner-gallery-$pid-active',
+      'selected.jpg',
+      stale,
+    );
+    final recent = await stagedFile(
+      'qrscanner-gallery-recent',
+      'selected.heic',
+      now,
+    );
+    final unrelated = await stagedFile('other-cache', 'selected.png', stale);
+    final unknown = await stagedFile(
+      'qrscanner-gallery-unknown',
+      'other.png',
+      stale,
+    );
+    final gallery = decoder((_) async => null);
+    await gallery.pruneStaging(now: now);
+
+    expect(await abandoned.exists(), isFalse);
+    expect(await abandoned.parent.exists(), isFalse);
+    for (final retained in [active, recent, unrelated, unknown]) {
+      expect(await retained.exists(), isTrue);
+    }
+  });
+
+  test('times out without deleting an active native image', () async {
+    await original.writeAsBytes(base64Decode(_png));
+    final started = Completer<String>();
+    final reply = Completer<scanner.BarcodeCapture?>();
+    var calls = 0;
+    final gallery = GalleryDecoder(
+      analyzeImage: (stagedPath) {
+        if (calls++ == 0) {
+          started.complete(stagedPath);
+          return reply.future;
+        }
+        return Future.value(null);
+      },
+      temporaryDirectory: () async => staging,
+      analysisTimeout: const Duration(seconds: 1),
+    );
+    final timedOut = expectLater(
+      gallery.decode(original),
+      throwsA(GalleryFailure.analysisUnavailable),
+    );
+    final staged = File(await started.future);
+    await timedOut;
+    expect(await staged.exists(), isTrue);
+    expect(await original.exists(), isTrue);
+
+    await expectLater(
+      gallery.decode(original),
+      throwsA(GalleryFailure.analysisUnavailable),
+    );
+    expect(calls, 1);
+    reply.completeError(
+      scanner.MobileScannerBarcodeException('late synthetic failure'),
+    );
+
+    // A late error must release staging and allow a later request to run.
+    final deadline = DateTime.now().add(const Duration(seconds: 5));
+    while (true) {
+      try {
+        expect(await gallery.decode(original), isEmpty);
+        break;
+      } on GalleryFailure catch (failure) {
+        expect(failure, GalleryFailure.analysisUnavailable);
+        if (DateTime.now().isAfter(deadline)) {
+          fail('The native analysis guard did not recover.');
+        }
+        await Future<void>.delayed(const Duration(milliseconds: 10));
+      }
+    }
+    expect(calls, 2);
+    expect(await staging.list().toList(), isEmpty);
+    expect(await original.exists(), isTrue);
+  });
+
   testWidgets(
     'lets users select image results and keeps them after a failed import',
     (tester) async {

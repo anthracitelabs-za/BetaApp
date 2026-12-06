@@ -104,6 +104,16 @@ class BatchRepository {
     return rows.map(BatchSession._).toList(growable: false);
   }
 
+  Future<void> deleteSession(int sessionId) async {
+    final database = await _openDatabase();
+    // SQLite removes the session and its events in this single statement.
+    await database.delete(
+      'batch_sessions',
+      where: 'id = ?',
+      whereArgs: [sessionId],
+    );
+  }
+
   Future<List<BatchEvent>> events(int sessionId, {int? beforeId}) async {
     final database = await _openDatabase();
     final rows = await database.query(

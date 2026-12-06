@@ -14,6 +14,7 @@ enum GalleryFailure implements Exception {
   imageTooLarge,
   imageTooManyPixels,
   providerTimeout,
+  analysisUnavailable,
   decodeFailed,
 }
 
@@ -69,11 +70,15 @@ class GalleryDecoder {
   GalleryDecoder({
     Future<BarcodeCapture?> Function(String path)? analyzeImage,
     Future<Directory> Function()? temporaryDirectory,
-  }) : _analyzeImage = analyzeImage ?? _analyzeNativeImage,
+    Duration analysisTimeout = const Duration(seconds: 30),
+  }) : _analysisTimeout = analysisTimeout,
+       _analyzeImage = analyzeImage ?? _analyzeNativeImage,
        _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory;
 
   static const _maxBytes = 10 * 1024 * 1024;
   static const _maxPixels = 25000000;
+  static const _stagingPrefix = 'qrscanner-gallery-';
+  static String get _processPrefix => '$_stagingPrefix$pid-';
   static const _heicBrands = {
     'heic',
     'heix',
@@ -86,10 +91,55 @@ class GalleryDecoder {
   };
   final Future<BarcodeCapture?> Function(String path) _analyzeImage;
   final Future<Directory> Function() _temporaryDirectory;
+  final Duration _analysisTimeout;
   Future<void> _pending = Future<void>.value();
+  bool _analysisPending = false;
+  static bool _nativeAnalysisPending = false;
 
-  static Future<BarcodeCapture?> _analyzeNativeImage(String path) =>
-      MobileScannerPlatform.instance.analyzeImage(path);
+  static Future<BarcodeCapture?> _analyzeNativeImage(String path) async {
+    // The plugin has a shared Android result handler and no cancellation API.
+    if (_nativeAnalysisPending) throw GalleryFailure.analysisUnavailable;
+    _nativeAnalysisPending = true;
+    try {
+      return await MobileScannerPlatform.instance.analyzeImage(path);
+    } finally {
+      _nativeAnalysisPending = false;
+    }
+  }
+
+  /// Removes abandoned private analyzer copies after their retention window.
+  Future<void> pruneStaging({DateTime? now}) async {
+    final root = await _temporaryDirectory();
+    if (!await root.exists()) return;
+    final cutoff = (now ?? DateTime.now()).subtract(const Duration(hours: 24));
+    await for (final entry in root.list(followLinks: false)) {
+      final name = path.basename(entry.path);
+      if (entry is! Directory ||
+          !name.startsWith(_stagingPrefix) ||
+          name.startsWith(_processPrefix)) {
+        continue;
+      }
+      try {
+        // Only remove known staging contents; do not follow links or recurse.
+        final contents = await entry.list(followLinks: false).toList();
+        if (contents.isEmpty) {
+          if ((await entry.stat()).modified.isBefore(cutoff)) {
+            await entry.delete();
+          }
+        } else if (contents.length == 1 && contents.single is File) {
+          final file = contents.single as File;
+          const knownNames = {'selected.png', 'selected.jpg', 'selected.heic'};
+          if (knownNames.contains(path.basename(file.path)) &&
+              (await file.lastModified()).isBefore(cutoff)) {
+            await file.delete();
+            await entry.delete();
+          }
+        }
+      } on FileSystemException {
+        // Cache cleanup is best effort; a later launch can retry.
+      }
+    }
+  }
 
   /// Reads the supplied file without taking ownership of it.
   Future<List<Capture>> decode(File image) {
@@ -101,11 +151,40 @@ class GalleryDecoder {
 
   Future<List<Capture>> _decode(File image) async {
     try {
+      if (_analysisPending) throw GalleryFailure.analysisUnavailable;
       final bytes = await _readBounded(image);
       final extension = _imageExtension(bytes);
       final size = await _imageSize(bytes);
+      _analysisPending = true;
+      // Bound the caller's wait, not the lifetime of the native operation.
+      // The operation owns its private copy until it actually settles.
+      return await _analyzeStaged(bytes, extension, size).timeout(
+        _analysisTimeout,
+        onTimeout: () => throw GalleryFailure.analysisUnavailable,
+      );
+    } on FileSystemException {
+      throw GalleryFailure.decodeFailed;
+    } on MissingPlatformDirectoryException {
+      throw GalleryFailure.decodeFailed;
+    } on MobileScannerBarcodeException {
+      throw GalleryFailure.decodeFailed;
+    } on PlatformException {
+      throw GalleryFailure.decodeFailed;
+    } on MissingPluginException {
+      throw GalleryFailure.decodeFailed;
+    } on UnsupportedError {
+      throw GalleryFailure.decodeFailed;
+    }
+  }
+
+  Future<List<Capture>> _analyzeStaged(
+    Uint8List bytes,
+    String extension,
+    ui.Size size,
+  ) async {
+    try {
       final directory = await (await _temporaryDirectory()).createTemp(
-        'qrscanner-gallery-',
+        _processPrefix,
       );
       final staged = File(path.join(directory.path, 'selected.$extension'));
       try {
@@ -119,18 +198,8 @@ class GalleryDecoder {
           await directory.delete();
         }
       }
-    } on FileSystemException {
-      throw GalleryFailure.decodeFailed;
-    } on MissingPlatformDirectoryException {
-      throw GalleryFailure.decodeFailed;
-    } on MobileScannerBarcodeException {
-      throw GalleryFailure.decodeFailed;
-    } on PlatformException {
-      throw GalleryFailure.decodeFailed;
-    } on MissingPluginException {
-      throw GalleryFailure.decodeFailed;
-    } on UnsupportedError {
-      throw GalleryFailure.decodeFailed;
+    } finally {
+      _analysisPending = false;
     }
   }
 

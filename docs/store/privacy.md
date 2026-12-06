@@ -4,7 +4,7 @@ Effective date and privacy contact are supplied by the release owner before publ
 
 ## On-device data
 
-QR Scanner decodes images on your device. No app account is required. The app stores chosen records, favorites, batches and settings in local storage. History capture is opt-in. Imported files and selected images are processed locally. Temporary app copies used for scanning, importing and exporting are cleaned up by the app. Files you save or share can also exist outside the app and are managed by the destination you choose.
+QR Scanner decodes images on your device. No app account is required. The app stores chosen records, favorites, batches and settings in local storage. History capture is opt-in. Imported files and selected images are processed locally. The app removes temporary scanning and import copies when processing finishes. Interrupted operations can leave private cache files until later cleanup or operating-system cache removal. Temporary exports and abandoned gallery analysis copies are eligible for cleanup after 24 hours; a running analysis retains its copy until processing finishes. Files you save or share can also exist outside the app and are managed by the destination you choose.
 
 ## App permissions
 
@@ -20,6 +20,6 @@ A website opens only when you choose to open its link. A browser lookup sends yo
 
 ## Data controls
 
-You can disable history capture, clear your history and delete individual records, favorites and batches. You can view, export and delete existing records after access expires. Removing app data or uninstalling removes app-local records. Copies saved to another location and purchase records managed by the original store have their own retention controls.
+You can disable history capture, clear your history and delete individual records, favorites and batches. Deleting a batch also deletes all captures in that batch. You can view, export and delete existing records after access expires. Removing app data or uninstalling removes app-local records. Copies saved to another location and purchase records managed by the original store have their own retention controls.
 
 Use the support contact in the store listing for privacy questions and assistance with local data controls.

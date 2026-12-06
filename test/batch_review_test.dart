@@ -40,6 +40,23 @@ void main() {
         capturedAtMs: time,
       );
 
+  test('deletes just the selected batch and its captures', () async {
+    final deleted = await repository.start('Selected batch', BatchMode.count);
+    final retained = await repository.start('Other batch', BatchMode.count);
+    await accept(deleted.session.id, 'deleted-a', a, 1);
+    await accept(deleted.session.id, 'deleted-b', b, 2);
+    await accept(retained.session.id, 'retained-a', a, 3);
+
+    await repository.deleteSession(deleted.session.id);
+    await repository.deleteSession(deleted.session.id);
+
+    expect((await repository.sessions()).map((session) => session.id), [
+      retained.session.id,
+    ]);
+    expect(await repository.events(deleted.session.id), isEmpty);
+    expect((await repository.events(retained.session.id)).single.raw, a.raw);
+  });
+
   test(
     'restores mode and totals and undoes the last accepted ID after reopening',
     () async {
@@ -132,15 +149,58 @@ void main() {
       await tester.pumpWidget(const SizedBox.shrink());
     },
   );
+
+  testWidgets('requires confirmation and allows deletion after expiry', (
+    tester,
+  ) async {
+    final snapshot = (await tester.runAsync(
+      () => repository.start('Expired batch', BatchMode.count),
+    ))!;
+    final reviewRepository = _ReviewRepository(snapshot);
+    final access = ValueNotifier(false);
+    addTearDown(access.dispose);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: BatchPage(repository: reviewRepository, access: access),
+      ),
+    );
+    await tester.pumpAndSettle();
+    final delete = find.byTooltip('Delete Expired batch');
+    final start = find.widgetWithText(FilledButton, 'New batch');
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Cancel'));
+    await tester.pumpAndSettle();
+    expect(reviewRepository.deletedId, isNull);
+    expect(delete, findsOneWidget);
+
+    await tester.tap(delete);
+    await tester.pumpAndSettle();
+    await tester.tap(find.widgetWithText(FilledButton, 'Delete batch'));
+    await tester.pumpAndSettle();
+    expect(reviewRepository.deletedId, snapshot.session.id);
+    expect(find.text('No batches yet.'), findsOneWidget);
+    expect(tester.widget<FilledButton>(start).onPressed, isNull);
+  });
 }
 
 class _ReviewRepository extends BatchRepository {
   _ReviewRepository(this.snapshot);
 
   final BatchSnapshot snapshot;
+  int? deletedId;
 
   @override
-  Future<List<BatchSession>> sessions() async => [snapshot.session];
+  Future<void> deleteSession(int sessionId) async {
+    deletedId = sessionId;
+  }
+
+  @override
+  Future<List<BatchSession>> sessions() async => [
+    if (deletedId != snapshot.session.id) snapshot.session,
+  ];
 
   @override
   Future<BatchSnapshot> read(int sessionId) async => snapshot;

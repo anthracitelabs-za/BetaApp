@@ -77,6 +77,15 @@ void main() {
         ),
         isNull,
       );
+      const padded = Capture(
+        raw: '\u2060wifi:T:WPA;S:Example;P:fixture;;',
+        format: 'qrCode',
+      );
+      expect(await library.recordCamera(padded), isNull);
+      expect(
+        await library.saveExplicit(padded, source: HistorySource.share),
+        isNull,
+      );
       expect(await library.search(), isEmpty);
 
       await library.setHistoryEnabled(false);

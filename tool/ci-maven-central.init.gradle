@@ -1,4 +1,5 @@
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+import org.gradle.api.tasks.testing.Test
 
 def centralMirror = URI.create('https://maven-central.storage-download.googleapis.com/maven2/')
 def useCentralMirror = { repositories ->
@@ -26,4 +27,9 @@ gradle.beforeSettings { settings ->
 gradle.beforeProject { project ->
     useCentralMirror(project.buildscript.repositories)
     useCentralMirror(project.repositories)
+    // Robolectric downloads its Android runtime outside Gradle resolution.
+    project.tasks.withType(Test).configureEach {
+        systemProperty 'robolectric.dependency.repo.url', centralMirror.toString()
+        systemProperty 'robolectric.dependency.repo.id', 'GoogleMavenCentralMirror'
+    }
 }

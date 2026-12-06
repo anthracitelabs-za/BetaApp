@@ -79,6 +79,15 @@ class _ScannerAppState extends State<ScannerApp> {
     if (_gated) unawaited(_entitlement.start());
     if (widget.cameraBuilder == null && !widget.fixtureMode) {
       unawaited(_pruneExports());
+      unawaited(_pruneGalleryStaging());
+    }
+  }
+
+  Future<void> _pruneGalleryStaging() async {
+    try {
+      await GalleryDecoder().pruneStaging();
+    } catch (_) {
+      // Cache cleanup must not prevent the scanner from opening.
     }
   }
 
@@ -452,6 +461,8 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
         'The scanner is busy importing images. Try again shortly.',
       ShareImportFailure.providerTimeout =>
         'The image provider did not respond. Share the image again.',
+      ShareImportFailure.analysisUnavailable =>
+        'Image analysis is busy or did not respond. Reopen the app to retry.',
       ShareImportFailure.decodeFailed => 'Could not import the shared image.',
     };
     // A cold-start intent can finish before the home scaffold has registered.
@@ -494,6 +505,13 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
     }
 
     final selected = snapshot.selected;
+    final notices = [
+      if (snapshot.previewFull)
+        'Return to the scanner to review more shared images.',
+      if (snapshot.olderResultsInLibrary)
+        'Older shared results are in the Library.',
+      if (captures.isEmpty) 'No codes found',
+    ];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -540,25 +558,24 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
               : Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 640),
-                    child: ListView(
+                    child: ListView.builder(
                       padding: const EdgeInsets.all(24),
-                      children: [
-                        if (captures.isEmpty)
-                          const Text('No codes found')
-                        else
-                          for (final capture in captures)
-                            ListTile(
-                              title: Text(
-                                capture.raw,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                normalizeBarcodeFormat(capture.format),
-                              ),
-                              onTap: () => _flow.select(capture),
-                            ),
-                      ],
+                      itemCount: notices.length + captures.length,
+                      itemBuilder: (context, index) {
+                        if (index < notices.length) return Text(notices[index]);
+                        final capture = captures[index - notices.length];
+                        return ListTile(
+                          title: Text(
+                            capture.raw,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                          subtitle: Text(
+                            normalizeBarcodeFormat(capture.format),
+                          ),
+                          onTap: () => _flow.select(capture),
+                        );
+                      },
                     ),
                   ),
                 ),

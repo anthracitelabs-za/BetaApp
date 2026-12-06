@@ -1,6 +1,5 @@
 import 'dart:async';
 
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qrscanner/platform/code_actions.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
@@ -58,16 +57,9 @@ class _ResultPreviewState extends State<ResultPreview> {
     });
   }
 
-  Future<void> _copy(String text) async {
-    var copied = false;
-    try {
-      await Clipboard.setData(ClipboardData(text: text));
-      copied = true;
-    } on PlatformException {
-      // Keep the result available when the OS denies clipboard access.
-    } on MissingPluginException {
-      // The platform may provide no clipboard.
-    }
+  Future<void> _copy() async {
+    final copied =
+        await widget.actions.copy(widget.payload) == ActionStatus.completed;
     if (mounted) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
@@ -84,11 +76,7 @@ class _ResultPreviewState extends State<ResultPreview> {
     final status = _status;
     final showFallback = status != null && status != ActionStatus.completed;
     final wifi = choice == ActionChoice.wifi;
-    final copyText = !payload.isSensitive
-        ? payload.raw
-        : wifi
-        ? payload.display
-        : null;
+    final canCopy = !payload.isSensitive || wifi;
     final theme = Theme.of(context);
     final dark = theme.brightness == Brightness.dark;
     final isWeb = payload.kind == PayloadKind.web;
@@ -194,12 +182,12 @@ class _ResultPreviewState extends State<ResultPreview> {
                         : null,
                     child: const Text('Open Wi-Fi settings'),
                   ),
-                if (copyText != null)
+                if (canCopy)
                   OutlinedButton(
                     style: OutlinedButton.styleFrom(
                       minimumSize: const Size(48, 48),
                     ),
-                    onPressed: () => unawaited(_copy(copyText)),
+                    onPressed: () => unawaited(_copy()),
                     child: Text(wifi ? 'Copy network name' : 'Copy'),
                   ),
                 ...widget.footer,

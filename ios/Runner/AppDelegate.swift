@@ -370,6 +370,10 @@ private final class IosCodeActions: NSObject, CNContactViewControllerDelegate,
         try addEvent(args, reply: reply)
       case "wifi":
         try joinWifi(args, reply: reply)
+      case "copyWifiName":
+        let ssid = try args.required("ssid", limit: 4096)
+        UIPasteboard.general.setScannerLocalText(ssid)
+        ActionStatus.completed.send(to: reply)
       default:
         ActionStatus.unsupported.send(to: reply)
       }

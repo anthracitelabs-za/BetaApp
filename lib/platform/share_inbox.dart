@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:qrscanner/scanner/capture_port.dart';
 import 'package:qrscanner/scanner/gallery_decoder.dart';
+import 'package:qrscanner/scanner/payload.dart';
 
 const _shareChannel = MethodChannel('dev.scanner.qrscanner/share');
 const androidShareChannel = _shareChannel;
@@ -17,6 +18,7 @@ enum ShareImportFailure {
   tooManyImages,
   inboxFull,
   providerTimeout,
+  analysisUnavailable,
   decodeFailed,
 }
 
@@ -27,17 +29,20 @@ class ShareInbox {
     required void Function(ShareImportFailure) onFailure,
     MethodChannel channel = androidShareChannel,
     bool Function()? access,
+    bool Function()? canPreview,
   }) : _decodeImage = decodeImage,
        _onCaptures = onCaptures,
        _onFailure = onFailure,
        _channel = channel,
-       _access = access;
+       _access = access,
+       _canPreview = canPreview;
 
   final GalleryDecode _decodeImage;
   final void Function(List<Capture>) _onCaptures;
   final void Function(ShareImportFailure) _onFailure;
   final MethodChannel _channel;
   final bool Function()? _access;
+  final bool Function()? _canPreview;
   final _processed = <String, bool>{};
   Future<void> _pending = Future<void>.value();
   bool get _allowed => _access?.call() ?? true;
@@ -50,10 +55,16 @@ class ShareInbox {
 
   Future<void> _drainOnce() async {
     if (!_allowed) return;
-    final tickets = await _channel.invokeListMethod<Object?>(
-      'takeSharedImages',
-    );
-    for (final ticket in tickets ?? const <Object?>[]) {
+    final tickets =
+        await _channel.invokeListMethod<Object?>('takeSharedImages') ??
+        const [];
+    final pendingKeys = {
+      for (final ticket in tickets)
+        if (ticket case {'eventKey': final String key}) key,
+    };
+    // Native removes acknowledged or expired tickets from subsequent snapshots.
+    _processed.removeWhere((key, _) => !pendingKeys.contains(key));
+    for (final ticket in tickets) {
       if (!_allowed) return;
       if (ticket case {'eventKey': final String key} when key.isNotEmpty) {
         if (!_processed.containsKey(key)) {
@@ -92,6 +103,8 @@ class ShareInbox {
       _onFailure(ShareImportFailure.unsupportedScheme);
       return true;
     }
+    // Leave staging and acknowledgement with native until review can accept it.
+    if (_canPreview?.call() == false) return false;
     try {
       final captures = await _decodeImage(File(staged));
       if (!_allowed) return false;
@@ -104,8 +117,13 @@ class ShareInbox {
         GalleryFailure.imageTooManyPixels =>
           ShareImportFailure.imageTooManyPixels,
         GalleryFailure.providerTimeout => ShareImportFailure.providerTimeout,
+        GalleryFailure.analysisUnavailable =>
+          ShareImportFailure.analysisUnavailable,
         GalleryFailure.decodeFailed => ShareImportFailure.decodeFailed,
       });
+      // A busy or timed-out analyzer did not consume this image. Retry the
+      // native ticket on a later drain instead of deleting its staged copy.
+      if (failure == GalleryFailure.analysisUnavailable) return false;
     }
     return true;
   }
@@ -210,7 +228,7 @@ class IosShareInbox {
         }
         when raw.isNotEmpty &&
             format.isNotEmpty &&
-            !raw.trimLeft().toUpperCase().startsWith('WIFI:') &&
+            !isWifiCredential(raw) &&
             0 <= left &&
             left <= right &&
             right <= 1 &&

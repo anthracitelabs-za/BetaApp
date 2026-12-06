@@ -40,6 +40,27 @@ class CodeActions {
   bool get canOpenWifiSettings =>
       defaultTargetPlatform == TargetPlatform.android;
 
+  Future<ActionStatus> copy(ParsedPayload payload) async {
+    String text = payload.raw;
+    if (payload.isSensitive) {
+      if (choiceFor(payload) != ActionChoice.wifi)
+        return ActionStatus.unsupported;
+      text = payload.display;
+      if (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android) {
+        return _invoke('copyWifiName', {'ssid': text});
+      }
+    }
+    try {
+      await Clipboard.setData(ClipboardData(text: text));
+      return ActionStatus.completed;
+    } on PlatformException {
+      return ActionStatus.failed;
+    } on MissingPluginException {
+      return ActionStatus.unsupported;
+    }
+  }
+
   ActionChoice? choiceFor(ParsedPayload payload) =>
       switch ((payload.kind, payload.action)) {
         (PayloadKind.web, OpenLink()) => ActionChoice.open,
