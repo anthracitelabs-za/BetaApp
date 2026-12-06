@@ -109,7 +109,7 @@ Data lives in `scanner.sqlite` under private app support. Schema and migrations 
 3. Keep scanner, action and billing components independent. Prefer the existing Dart and Flutter APIs.
 4. Preserve raw text and leading zeros. Let labels, warnings and formatted results coexist with original values.
 5. Use bound SQL, transactions for multi-row work and stable IDs for retries. Review the whole failure path before checkpointing.
-6. Run formatter on app source and tests. Native builds run from the designated CI lane.
+6. Run formatter on app source and tests. Native host checks and device-target builds run from the consolidated CI lane; physical device runtime tests are required before release.
 7. Keep commits scoped to a coherent change and record verification. Preserve existing blueprint checkpoint/tag requirements where applicable; do not invent new checkpoint bureaucracy for remediation. Stage only related files.
 
 ## Design system
@@ -135,7 +135,7 @@ Use 4, 8, 12, 16, 24, 32 logical pixel spacing, 12 control radius and 20 card ra
 
 | Setting | Source |
 |---|---|
-| `ANDROID_HOME` or `ANDROID_SDK_ROOT` | Installed SDK with platforms 35 and 36, NDK 28.2.13676358 and CMake 3.22.1. Align Flutter's saved `android-sdk` setting when present. Designated API 36 emulator is `qrscanner-ci` |
+| `ANDROID_HOME` or `ANDROID_SDK_ROOT` | Installed SDK with platforms 35 and 36, NDK 28.2.13676358 and CMake 3.22.1. Align Flutter's saved `android-sdk` setting when present. Local optional emulator is `qrscanner-ci`; hosted CI does not boot it |
 | `DEVELOPER_DIR` | Hosted macOS job configuration selects Xcode 26.5 |
 | `QRSCANNER_IOS_RUN_ID` | Successful public consolidated CI push run for the exact candidate when verifying native host checks from Windows |
 | `QRSCANNER_TEST_MODE` | Explicit debug-only Dart define; never valid in a release |

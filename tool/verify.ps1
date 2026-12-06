@@ -145,7 +145,7 @@ function Test-HostedIos {
     param([ValidateSet('IosShare', 'IosFlow')][string]$Gate)
 
     $runId = $env:QRSCANNER_IOS_RUN_ID
-    if ($runId -notmatch '^[1-9][0-9]*$') { throw 'Set QRSCANNER_IOS_RUN_ID to the completed public iOS native verification run ID.' }
+    if ($runId -notmatch '^[1-9][0-9]*$') { throw 'Set QRSCANNER_IOS_RUN_ID to the completed public consolidated CI main push run ID.' }
     $origin = & git remote get-url origin
     if ($LASTEXITCODE -ne 0 -or $origin -notmatch '^(?:https://github\.com/|git@github\.com:)(?<repo>[a-z0-9_.-]+/[a-z0-9_.-]+?)(?:\.git)?/?$') {
         throw 'Use the public GitHub application remote as origin for hosted iOS verification.'
@@ -181,7 +181,7 @@ switch ($Check) {
     }
     'AndroidBoot' { Test-AndroidBoot }
     'AndroidFlow' { Test-AndroidFlow }
-    'IosHost' { Test-IosShare -DeviceTarget }
+    'IosHost' { if ($IsMacOS) { Test-IosShare -DeviceTarget } else { Test-HostedIos 'IosShare' } }
     'IosShare' { if ($IsMacOS) { Test-IosShare } else { Test-HostedIos 'IosShare' } }
     'IosFlow' { if ($IsMacOS) { Test-IosFlow } else { Test-HostedIos 'IosFlow' } }
     'Android' {
