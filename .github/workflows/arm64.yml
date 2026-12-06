@@ -56,6 +56,10 @@ jobs:
             --split-per-abi
 
       - name: Sign and verify testing APK
+        id: sign
+        env:
+          TEST_KEYSTORE_B64: ${{ secrets.BETAAPP_TEST_KEYSTORE_B64 }}
+          TEST_KEY_PASSWORD: ${{ secrets.BETAAPP_TEST_KEY_PASSWORD }}
         shell: bash
         run: |
           set -euo pipefail
@@ -67,14 +71,25 @@ jobs:
           # Never use production signing credentials in this workflow.
           signing_dir=$(mktemp -d "$RUNNER_TEMP/arm64-signing.XXXXXX")
           trap 'rm -rf "$signing_dir"' EXIT
-          export TEST_KEY_PASSWORD
-          TEST_KEY_PASSWORD=$(openssl rand -hex 24)
-          echo "::add-mask::$TEST_KEY_PASSWORD"
-          keytool -genkeypair -noprompt -storetype PKCS12 \
-            -keystore "$signing_dir/testing.p12" \
-            -storepass:env TEST_KEY_PASSWORD -keypass:env TEST_KEY_PASSWORD \
-            -alias betaapp-testing -keyalg RSA -keysize 2048 \
-            -validity 365 -dname "CN=BetaApp CI Testing"
+          umask 077
+          if [[ -n "$TEST_KEYSTORE_B64" && -n "$TEST_KEY_PASSWORD" ]]; then
+            printf '%s' "$TEST_KEYSTORE_B64" | base64 --decode > "$signing_dir/testing.p12"
+            echo "mode=persistent" >> "$GITHUB_OUTPUT"
+          elif [[ -z "$TEST_KEYSTORE_B64" && -z "$TEST_KEY_PASSWORD" ]]; then
+            echo "::warning::Persistent testing key not configured; this build uses a temporary certificate."
+            export TEST_KEY_PASSWORD
+            TEST_KEY_PASSWORD=$(openssl rand -hex 24)
+            echo "::add-mask::$TEST_KEY_PASSWORD"
+            keytool -genkeypair -noprompt -storetype PKCS12 \
+              -keystore "$signing_dir/testing.p12" \
+              -storepass:env TEST_KEY_PASSWORD -keypass:env TEST_KEY_PASSWORD \
+              -alias betaapp-testing -keyalg RSA -keysize 2048 \
+              -validity 365 -dname "CN=BetaApp CI Testing"
+            echo "mode=ephemeral" >> "$GITHUB_OUTPUT"
+          else
+            echo "::error::Both persistent testing signing secrets must be configured."
+            exit 1
+          fi
 
           "$tools/zipalign" -P 16 -f 4 "$APK" "$signing_dir/aligned.apk"
           "$tools/apksigner" sign \
@@ -118,7 +133,7 @@ jobs:
           echo "## ARM64 Release APK" >> "$GITHUB_STEP_SUMMARY"
           echo "- Architecture: arm64-v8a" >> "$GITHUB_STEP_SUMMARY"
           echo "- Build mode: Release (test-signed, not for production)" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Signing key: ephemeral; future builds may require a clean install" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Signing mode: ${{ steps.sign.outputs.mode }}" >> "$GITHUB_STEP_SUMMARY"
           echo "- APK size: $SIZE" >> "$GITHUB_STEP_SUMMARY"
 
           sha256sum "$APK"
@@ -126,7 +141,7 @@ jobs:
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: BetaApp-arm64-v8a-test-signed-release
+          name: BetaApp-arm64-v8a-test-signed-${{ steps.sign.outputs.mode }}-release
           path: ${{ env.APK }}
           compression-level: 0
           retention-days: 14
