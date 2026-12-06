@@ -1,4 +1,6 @@
 import 'package:qrscanner/data/scanner_database.dart';
+import 'package:qrscanner/data/share_receipt_writer.dart';
+import 'package:qrscanner/platform/share_inbox.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
 import 'package:qrscanner/scanner/payload.dart';
 import 'package:sqflite/sqflite.dart';
@@ -127,6 +129,15 @@ class LibraryRepository {
       if (rows.isEmpty || rows.single['value'] != 'true') return null;
       return _insert(transaction, payload, HistorySource.camera, timestamp);
     });
+  }
+
+  Future<bool> recordIosEnvelope(IosSharedResult result) async {
+    final database = await _openDatabase();
+    return recordIosShareReceipt(
+      database,
+      result,
+      recordedAtMs: _clock().millisecondsSinceEpoch,
+    );
   }
 
   Future<int?> saveExplicit(

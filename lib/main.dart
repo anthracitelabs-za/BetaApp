@@ -408,8 +408,18 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
     onFailure: _showImportFailure,
     access: () => _allowed,
   );
-  final _previewedIosResults = <String>{};
-  final _originKeys = <Capture, String>{};
+  late final _iosInbox = IosShareInbox(
+    recordReceipt: (result) async {
+      final added = await widget.library.recordIosEnvelope(result);
+      if (!added || !mounted || !_allowed) return;
+      setState(() {
+        _saved.addAll(result.captures);
+        _captures = [...?_captures, ...result.captures];
+      });
+    },
+    onFailure: () => _showImportFailure(ShareImportFailure.decodeFailed),
+    access: () => mounted && _allowed,
+  );
   final _saved = <Capture>{};
   final _saving = <Capture>{};
   List<Capture>? _captures;
@@ -453,29 +463,13 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
       if (_isAndroid) {
         await _inbox.drain();
       } else {
-        await _previewIosResults();
+        await _iosInbox.drain();
       }
     } on PlatformException {
       _showImportFailure(ShareImportFailure.decodeFailed);
     } on MissingPluginException {
       _showImportFailure(ShareImportFailure.decodeFailed);
     }
-  }
-
-  Future<void> _previewIosResults() async {
-    final results = await IosShareInbox.readPending(
-      onInvalid: () => _showImportFailure(ShareImportFailure.decodeFailed),
-    );
-    if (!mounted || !_allowed) return;
-    final captures = <Capture>[];
-    for (final result in results) {
-      if (!_previewedIosResults.add(result.eventKey)) continue;
-      for (final (index, capture) in result.captures.indexed) {
-        _originKeys[capture] = 'ios-share:${result.eventKey}:$index';
-        captures.add(capture);
-      }
-    }
-    if (captures.isNotEmpty) _showCaptures(captures);
   }
 
   void _showCaptures(List<Capture> captures) {
@@ -515,7 +509,6 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
     setState(() {
       _captures = null;
       _selected = null;
-      _originKeys.clear();
       _saved.clear();
     });
   }
@@ -527,7 +520,6 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
       final saved = await widget.library.saveExplicit(
         capture,
         source: HistorySource.share,
-        originKey: _originKeys[capture],
       );
       if (mounted && saved != null && (_captures?.contains(capture) ?? false)) {
         setState(() => _saved.add(capture));
