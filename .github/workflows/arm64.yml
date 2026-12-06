@@ -64,8 +64,19 @@ jobs:
         run: |
           set -euo pipefail
           test -f "$APK"
-          sdkmanager "build-tools;36.0.0"
-          tools="$ANDROID_HOME/build-tools/36.0.0"
+          sdk_root=$(sed -n 's/^sdk\.dir=//p' android/local.properties | head -n 1)
+          sdk_root=${sdk_root:-${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}}
+          tools="$sdk_root/build-tools/36.0.0"
+          if [[ ! -x "$tools/apksigner" || ! -x "$tools/zipalign" ]]; then
+            sdkmanager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
+            if [[ ! -x "$sdkmanager" ]]; then
+              sdkmanager=$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)
+            fi
+            [[ -n "$sdkmanager" && -x "$sdkmanager" ]]
+            "$sdkmanager" --sdk_root="$sdk_root" "build-tools;36.0.0"
+          fi
+          test -x "$tools/apksigner"
+          test -x "$tools/zipalign"
 
           # This public CI artifact is for sideload testing only.
           # Never use production signing credentials in this workflow.
