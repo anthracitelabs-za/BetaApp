@@ -39,7 +39,7 @@ dependencies:
   path_provider: 2.1.6
   path: 1.9.1
   barcode: 2.2.9
-  csv: 8.0.0
+  csv: 8.0.2
   flutter:
     sdk: flutter
 

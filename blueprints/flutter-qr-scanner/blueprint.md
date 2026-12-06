@@ -1,6 +1,7 @@
 # Flutter QR Scanner — Blueprint
 
 **Date** 2026-12-03 · **Runtime shape** Mobile app · **Status** Architecture approved · **Format** Codex-native Architect bundle
+Versions last verified: 2026-12-06
 
 This design covers a greenfield iOS and Android scanner. The 18-step graph lives in tasks.json. Use the narrative for system design and the matching epic for implementation details.
 
@@ -42,13 +43,13 @@ The confirmed runtime is Flutter with Dart for the mobile-native shape. The stan
 
 | Layer | Pin or requirement | Use | Check date and status | Provenance |
 |---|---|---|---|---|
-| Flutter SDK | 3.50.1 | Bundled Dart and framework. Ref ae9b586f34a8443573f82ef57c3bf914a908cbf7. | 2026-12-03 · VERIFIED | [Primary source](https://storage.googleapis.com/flutter_infra_release/releases/releases_windows.json) |
-| Dart runtime / Pub | 3.14.0 | SDK-bundled compiler, analyzer, formatter, pub solver, and Dart package loader. | 2026-12-03 · VERIFIED | [Primary source](https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json) |
+| Flutter SDK | 3.50.2 | Bundled Dart and framework. Ref 7ba05ddf9b7af365a5d690bd7c42718d74a17a75. | 2026-12-06 · VERIFIED | [Primary source](https://storage.googleapis.com/flutter_infra_release/releases/releases_windows.json) |
+| Dart runtime / Pub | 3.14.2 | SDK-bundled compiler, analyzer, formatter, pub solver, and Dart package loader. | 2026-12-06 · VERIFIED | [Primary source](https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json) |
 | material_ui | 1.12.0 | Standalone Material widgets and icons. Dart ^3.13.0 and Flutter ≥3.47.0. | 2026-12-03 · VERIFIED | [Primary source](https://pub.dev/api/packages/material_ui/versions/1.12.0) |
 | Mobile SDK target | Android SDK 36 / iOS SDK 26.5 | Deployment floor API 24 and iOS 15. SDK 26.5 comes from hosted Xcode 26.5. | 2026-12-03 · VERIFIED | [Primary source](https://docs.flutter.dev/reference/supported-platforms) |
-| Android JVM requirement | JDK 17 or newer | JVM 17 source/target. Use installed JDK 21 locally or the runner's verified compatible JDK; accept current runner patch. | 2026-12-03 · VERIFIED | [Primary source](https://raw.githubusercontent.com/flutter/flutter/3.50.1/packages/flutter_tools/lib/src/android/gradle_utils.dart) |
-| Android Gradle wrapper | 9.5.0 | Gradle from pinned scaffold. Android Gradle Plugin 9.3.1, template Kotlin plugin 2.4.20. | 2026-12-03 · VERIFIED | [Primary source](https://raw.githubusercontent.com/flutter/flutter/3.50.1/packages/flutter_tools/lib/src/android/gradle_utils.dart) |
-| Android native tools | NDK 28.2.13676358 | Install through Android SDK Manager; exact Flutter scaffold default. | 2026-12-03 · VERIFIED | [Primary source](https://raw.githubusercontent.com/flutter/flutter/3.50.1/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt) |
+| Android JVM requirement | JDK 17 or newer | JVM 17 source/target. Use installed JDK 21 locally or the runner's verified compatible JDK; accept current runner patch. | 2026-12-06 · VERIFIED | [Primary source](https://raw.githubusercontent.com/flutter/flutter/3.50.2/packages/flutter_tools/lib/src/android/gradle_utils.dart) |
+| Android Gradle wrapper | 9.5.0 | Gradle from pinned scaffold. Android Gradle Plugin 9.3.1, template Kotlin plugin 2.4.20. | 2026-12-06 · VERIFIED | [Primary source](https://raw.githubusercontent.com/flutter/flutter/3.50.2/packages/flutter_tools/lib/src/android/gradle_utils.dart) |
+| Android native tools | NDK 28.2.13676358 | Install through Android SDK Manager; exact Flutter scaffold default. | 2026-12-06 · VERIFIED | [Primary source](https://raw.githubusercontent.com/flutter/flutter/3.50.2/packages/flutter_tools/gradle/src/main/kotlin/FlutterExtension.kt) |
 | Hosted Xcode | 26.5 | macos-26 Apple Silicon runner with DEVELOPER_DIR selecting Xcode_26.5.app. Recheck image inventory before upgrading. | 2026-12-03 · VERIFIED | [Primary source](https://github.com/actions/runner-images/blob/main/images/macos/macos-26-arm64-Readme.md) |
 | actions/checkout | v7.0.1 | Pinned workflow ref 3d3c42e5aac5ba805825da76410c181273ba90b1. | 2026-12-03 · VERIFIED | [Primary source](https://github.com/actions/checkout/releases/tag/v7.0.1) |
 | actions/upload-artifact | v7.0.2 | Pinned workflow ref cf430e030ddbb5b0abf93d22962f4752f3646cd9. Retain signed packages in the owner-approved private release mirror. | 2026-12-03 · VERIFIED | [Primary source](https://github.com/actions/upload-artifact/releases/tag/v7.0.2) |
@@ -62,7 +63,7 @@ The confirmed runtime is Flutter with Dart for the mobile-native shape. The stan
 | path_provider | 2.1.6 | Private database/export staging locations. Dart ^3.10.0 / Flutter ≥3.38.0. | 2026-12-03 · VERIFIED | [Primary source](https://pub.dev/api/packages/path_provider) |
 | path | 1.9.1 | Cross-platform path joins. Dart ^3.4.0. Last published more than a year before check. | 2026-12-03 · VERIFIED | [Primary source](https://pub.dev/api/packages/path) |
 | barcode | 2.2.9 | QR encoding and module geometry. Dart ≥2.12.0 and <4.0.0. Last published more than a year before check. | 2026-12-03 · VERIFIED | [Primary source](https://pub.dev/api/packages/barcode) |
-| csv | 8.0.0 | Use Csv codec, preserve source text. Dart ^3.10.1. | 2026-12-03 · VERIFIED | [Primary source](https://pub.dev/api/packages/csv) |
+| csv | 8.0.2 | Use Csv codec, preserve source text. Dart ^3.10.1. | 2026-12-06 · VERIFIED | [Primary source](https://pub.dev/api/packages/csv/versions/8.0.2) |
 | sqflite_common_ffi | 2.4.7 | Host test SQLite through bundled native assets. Dart ^3.12.0. Requires sqlite3 ≥3.1.2 and <5.0.0. | 2026-12-03 · VERIFIED | [Primary source](https://pub.dev/api/packages/sqflite_common_ffi) |
 | flutter / flutter_test / integration_test | SDK-bundled | Navigator, ChangeNotifier, widget and device harnesses use the pinned Flutter SDK. | 2026-12-03 · VERIFIED | [Primary source](https://docs.flutter.dev/testing/integration-tests) |
 
@@ -1190,14 +1191,15 @@ Public reference parity is itemized in §1. A fresh installation launches with e
 
 Use PowerShell 7.3+, Git with a configured author identity, the pinned Flutter/Dart SDK on PATH and writable SDK/package caches. The first dependency solve fetches Flutter and Pub dependencies. Host SQLite through sqlite3 3.x also needs network on a clean native-asset cache for checksum-verified binaries. [sqlite3 native assets](https://pub.dev/documentation/sqlite3/latest/topics/hook-topic.html)
 
-For Android, install JDK 17+, SDK platform-tools, command-line tools, emulator, SDK platforms `platforms;android-35` and `platforms;android-36`, API 36 build tools, NDK 28.2.13676358, Android SDK CMake 3.22.1 and the API 36 Google APIs x86_64 emulator image. The app compiles and targets API 36. Pinned Gradle dependencies including purchases_flutter compile against platform 35, and Gradle selects CMake 3.22.1 for the JNI dependency build. Complete the SDK license flow first. Set `ANDROID_HOME` and put SDK platform-tools and emulator tools on PATH. Flutter gives its saved `android-sdk` setting priority over `ANDROID_HOME`, so align a saved setting with the SDK root used by the device scripts. Windows hosts need working Android Emulator acceleration. [Flutter Android setup](https://docs.flutter.dev/platform-integration/android/setup) · [Pinned Flutter SDK discovery](https://raw.githubusercontent.com/flutter/flutter/3.50.1/packages/flutter_tools/lib/src/android/android_sdk.dart)
+For Android, install JDK 17+, SDK platform-tools, command-line tools, emulator, SDK platforms `platforms;android-35` and `platforms;android-36`, API 36 build tools, NDK 28.2.13676358, Android SDK CMake 3.22.1 and the API 36 Google APIs x86_64 emulator image. The app compiles and targets API 36. Pinned Gradle dependencies including purchases_flutter compile against platform 35, and Gradle selects CMake 3.22.1 for the JNI dependency build. Complete the SDK license flow first. Set `ANDROID_HOME` and put SDK platform-tools and emulator tools on PATH. Flutter gives its saved `android-sdk` setting priority over `ANDROID_HOME`, so align a saved setting with the SDK root used by the device scripts. Windows hosts need working Android Emulator acceleration. [Flutter Android setup](https://docs.flutter.dev/platform-integration/android/setup) · [Pinned Flutter SDK discovery](https://raw.githubusercontent.com/flutter/flutter/3.50.2/packages/flutter_tools/lib/src/android/android_sdk.dart)
 
 For iOS, use the Apple Silicon macOS runner and Xcode in §2. The emitted hosted workflow sets `DEVELOPER_DIR=/Applications/Xcode_26.5.app/Contents/Developer` and uses an installed iPhone simulator runtime. Keep Swift Package Manager enabled. [Flutter iOS setup](https://docs.flutter.dev/platform-integration/ios/setup) · [Flutter SPM setup](https://docs.flutter.dev/packages-and-plugins/swift-package-manager/for-app-developers)
 
 If the exact SDK is absent, use the checksum-verifying SDK installer from the project root:
 
 ```powershell
-$flutterBin = pwsh -NoProfile -File blueprints/flutter-qr-scanner/workspace/tool/install-flutter.ps1
+$flutterBin = @(pwsh -NoProfile -File blueprints/flutter-qr-scanner/workspace/tool/install-flutter.ps1)
+if ($LASTEXITCODE -ne 0) { throw 'Unable to install the pinned Flutter SDK.' }
 $env:PATH = $flutterBin[-1] + [IO.Path]::PathSeparator + $env:PATH
 ```
 
@@ -1269,7 +1271,7 @@ The release wrapper supplies only RevenueCat public app keys and public HTTPS en
 | `path_provider` | 2.1.6 | Bootstrap | Private database/export staging locations. Dart ^3.10.0 / Flutter ≥3.38.0. |
 | `path` | 1.9.1 | Bootstrap | Cross-platform path joins. Dart ^3.4.0. Last published more than a year before check. |
 | `barcode` | 2.2.9 | Bootstrap | QR encoding and module geometry. Dart ≥2.12.0 and <4.0.0. Last published more than a year before check. |
-| `csv` | 8.0.0 | Bootstrap | Use Csv codec, preserve source text. Dart ^3.10.1. |
+| `csv` | 8.0.2 | Bootstrap | Use Csv codec, preserve source text. Dart ^3.10.1. Registry checked 2026-12-06. [Pub release](https://pub.dev/api/packages/csv/versions/8.0.2) |
 | `sqflite_common_ffi` | 2.4.7 | Bootstrap | Host test SQLite through bundled native assets. Dart ^3.12.0. Requires sqlite3 ≥3.1.2 and <5.0.0. |
 | `flutter / flutter_test / integration_test` | SDK-bundled | Flutter SDK plus bootstrap manifest wiring | Navigator, ChangeNotifier, widget and device harnesses use the pinned Flutter SDK. |
 
@@ -1417,7 +1419,7 @@ git diff --check
 
 ## Stack
 
-Flutter 3.50.1 and bundled Dart 3.14.0. Use Material UI, Navigator and ChangeNotifier. Android uses bundled ML Kit and Kotlin. iOS uses Vision, Swift Package Manager and a native ScanShare extension. SQLite uses sqflite, with sqflite_common_ffi for host integration tests. RevenueCat verifies subscription access. GitHub Actions runs Android on Ubuntu and iOS on hosted macOS. Pin sources are in the blueprint and dependency resolution is committed in `pubspec.lock`.
+Flutter 3.50.2 and bundled Dart 3.14.2. Use Material UI, Navigator and ChangeNotifier. Android uses bundled ML Kit and Kotlin. iOS uses Vision, Swift Package Manager and a native ScanShare extension. SQLite uses sqflite, with sqflite_common_ffi for host integration tests. RevenueCat verifies subscription access. GitHub Actions runs Android on Ubuntu and iOS on hosted macOS. Pin sources are in the blueprint and dependency resolution is committed in `pubspec.lock`.
 
 ## Architecture
 
@@ -1574,7 +1576,7 @@ These emitted paths are relative to the target project root. Copy them from `wor
 | Decision | Canonical value | Other consumers | Compared |
 |---|---|---|---|
 | Reference and progress paths | `blueprints/flutter-qr-scanner/` and `.architect/flutter-qr-scanner/` | Git ignore and analyzer, bootstrap, handoff and checkpoint scanner | yes |
-| SDK | Flutter 3.50.1, Dart 3.14.0 | Installer, bootstrap version check, AGENTS, pinned stack | yes |
+| SDK | Flutter 3.50.2, Dart 3.14.2 | Installer, bootstrap version check, AGENTS, pinned stack | yes |
 | Manifest and dependencies | `pubspec.yaml`, `pubspec.lock`, exact §11 direct pins | Flutter scaffold plus bootstrap edits, package loader and CI | yes |
 | Material UI | `material_ui` 1.12.0 and `package:material_ui/material_ui.dart` | Stack provenance, bootstrap, starter fixtures, app and test import convention | yes |
 | Mobile identity | `dev.scanner.qrscanner` | Scaffold organization/package, Android launch command, iOS launch and receipt setup | yes |
@@ -1639,6 +1641,8 @@ git diff --check
 | Count again for consecutively identical labels | Public camera events do not guarantee empty frames | A maintained decoder supplies reliable per-frame presence without added latency |
 | Theme tokens and Flutter Navigator | Shared accessible UI with a small platform surface | Accessibility verification requires native screen replacement |
 | Hosted macOS with public verification and a private release mirror | The Windows builder can verify iOS code while signing and signed artifacts remain scoped to the owner's private mirror | Runner availability, repository visibility or reproducibility changes |
+| Upgrade Flutter 3.50.1 to 3.50.2 and bundled Dart 3.14.0 to 3.14.2 | The hotfix retains the Android scaffold defaults and ships a new engine revision. The Android artifact checksums and embedding lock follow that revision. Verified 2026-12-06. [Flutter changelog](https://github.com/flutter/flutter/blob/3.50.2/CHANGELOG.md#3502) · [Engine revision](https://raw.githubusercontent.com/flutter/flutter/3.50.2/bin/internal/engine.version) | A Core or native verification regression requires rolling back the SDK and corresponding Gradle pins together |
+| Upgrade csv 8.0.0 to 8.0.2 | The patch fixes quoting and delimiter handling and retains the Dart SDK requirement. Verified 2026-12-06. [Pub changelog](https://pub.dev/packages/csv/versions/8.0.2/changelog) | CSV import or export fails its existing round-trip and malformed-input tests |
 
 ### 20.4 What to build next
 
