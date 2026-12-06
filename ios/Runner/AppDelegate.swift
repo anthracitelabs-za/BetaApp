@@ -161,7 +161,7 @@ private enum IosLeaseStore {
     }
   }
 
-  private enum Invalid: Error { case lease, keychain }
+  private enum Invalid: Error { case lease, keychain, protectedDataUnavailable }
   private static let files = FileManager.default
   private static let limit = 4096
   private static let query: [String: Any] = [
@@ -189,6 +189,8 @@ private enum IosLeaseStore {
         response = nil
       default: response = FlutterMethodNotImplemented
       }
+    } catch Invalid.protectedDataUnavailable {
+      response = FlutterError(code: "leaseProtectedDataUnavailable", message: nil, details: nil)
     } catch {
       response = FlutterError(code: "leaseUnavailable", message: nil, details: nil)
     }
@@ -198,14 +200,27 @@ private enum IosLeaseStore {
   private static func keychainData() throws -> Data? {
     var request = query
     request[kSecReturnData as String] = true
+    request[kSecReturnAttributes as String] = true
     request[kSecMatchLimit as String] = kSecMatchLimitOne
     var result: CFTypeRef?
     let status = SecItemCopyMatching(request as CFDictionary, &result)
     if status == errSecItemNotFound { return nil }
-    guard status == errSecSuccess, let data = result as? Data, data.count <= limit else {
+    try checkKeychainStatus(status)
+    guard let attributes = result as? [String: Any],
+          let data = attributes[kSecValueData as String] as? Data, data.count <= limit else {
       throw Invalid.keychain
     }
+    // Upgrade existing installations before trusting the cached lease.
+    if attributes[kSecAttrAccessible as String] as? String != kSecAttrAccessibleWhenUnlockedThisDeviceOnly as String {
+      let changes = [kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly]
+      try checkKeychainStatus(SecItemUpdate(query as CFDictionary, changes as CFDictionary))
+    }
     return data
+  }
+
+  private static func checkKeychainStatus(_ status: OSStatus) throws {
+    if status == errSecInteractionNotAllowed { throw Invalid.protectedDataUnavailable }
+    guard status == errSecSuccess else { throw Invalid.keychain }
   }
 
   private static func snapshotURL() throws -> URL {
@@ -231,20 +246,26 @@ private enum IosLeaseStore {
       try files.removeItem(at: destination)
     }
     do {
-      let changes = [kSecValueData as String: data]
+      let changes: [String: Any] = [
+        kSecValueData as String: data,
+        kSecAttrAccessible as String: kSecAttrAccessibleWhenUnlockedThisDeviceOnly,
+      ]
       let updated = SecItemUpdate(query as CFDictionary, changes as CFDictionary)
       if updated == errSecItemNotFound {
         var item = query
         item[kSecValueData as String] = data
-        item[kSecAttrAccessible as String] = kSecAttrAccessibleAfterFirstUnlockThisDeviceOnly
-        guard SecItemAdd(item as CFDictionary, nil) == errSecSuccess else { throw Invalid.keychain }
-      } else if updated != errSecSuccess {
-        throw Invalid.keychain
+        item[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlockedThisDeviceOnly
+        try checkKeychainStatus(SecItemAdd(item as CFDictionary, nil))
+      } else {
+        try checkKeychainStatus(updated)
       }
       try data.write(to: destination, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
       var resources = URLResourceValues()
       resources.isExcludedFromBackup = true
       try destination.setResourceValues(resources)
+    } catch Invalid.protectedDataUnavailable {
+      // Locking is temporary, not a failed or revoked subscription.
+      throw Invalid.protectedDataUnavailable
     } catch {
       try? clear()
       throw error
