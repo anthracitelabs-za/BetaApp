@@ -153,7 +153,8 @@ class EntitlementController extends ChangeNotifier
   Future<void> start() => _startup ??= _start();
 
   static bool _protectedDataUnavailable(Object error) =>
-      error is PlatformException && error.code == 'leaseProtectedDataUnavailable';
+      error is PlatformException &&
+      error.code == 'leaseProtectedDataUnavailable';
 
   Future<void> _loadCachedLease() async {
     try {

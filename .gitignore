@@ -13,6 +13,7 @@
 /.DS_Store
 /blueprints/*
 !/blueprints/flutter-qr-scanner/
+!/blueprints/shared-image-flow/
 /android/.gradle/
 /android/local.properties
 /android/key.properties
