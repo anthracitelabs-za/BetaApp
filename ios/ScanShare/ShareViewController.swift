@@ -209,14 +209,21 @@ extension SharedCode {
     @discardableResult
     func copyToPasteboard(_ pasteboard: UIPasteboard, now: Date = Date()) -> Bool {
         guard let text = clipboardText else { return false }
-        pasteboard.setItems(
+        pasteboard.setScannerLocalText(text, now: now)
+        return true
+    }
+}
+
+extension UIPasteboard {
+    @MainActor
+    func setScannerLocalText(_ text: String, now: Date = Date()) {
+        setItems(
             [["public.utf8-plain-text": text]],
             options: [
                 .localOnly: true,
                 .expirationDate: now.addingTimeInterval(120),
             ]
         )
-        return true
     }
 }
 

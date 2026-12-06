@@ -253,6 +253,45 @@ void main() {
     });
   });
 
+  testWidgets('uses the local pasteboard action for iOS Wi-Fi copy', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+    addTearDown(() => debugDefaultTargetPlatformOverride = null);
+    final clipboardCalls = <MethodCall>[];
+    messenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'Clipboard.setData') clipboardCalls.add(call);
+      return null;
+    });
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: ResultPreview(
+            capture: const Capture(
+              raw: 'WIFI:T:WPA;S:Example;P:fixture-password;;',
+              format: 'qrCode',
+            ),
+          ),
+        ),
+      ),
+    );
+    expect(calls, isEmpty);
+    await tester.tap(find.text('Copy network name'));
+    await tester.pumpAndSettle();
+    expect(calls.single.arguments, {
+      'kind': 'copyWifiName',
+      'args': {'ssid': 'Example'},
+    });
+    expect(clipboardCalls, isEmpty);
+
+    messenger.setMockMethodCallHandler(codeActionsChannel, (_) async {
+      throw MissingPluginException();
+    });
+    await tester.tap(find.text('Copy network name'));
+    await tester.pumpAndSettle(const Duration(seconds: 5));
+    expect(clipboardCalls, isEmpty);
+  });
+
   testWidgets('retains the result and Copy when a native handler is missing', (
     tester,
   ) async {
