@@ -1,4 +1,5 @@
 import 'package:flutter/services.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:qrscanner/billing/entitlement.dart';
 import 'package:qrscanner/billing/store_adapter.dart';
@@ -111,6 +112,53 @@ void main() {
     },
   );
 
+  test('defers protected iOS lease writes while locked', () async {
+    final expiry = now.add(const Duration(hours: 1));
+    store.next = VerifiedAccess(
+      BillingStore.apple,
+      millis(now),
+      millis(expiry),
+    );
+    final active = controller();
+    addTearDown(active.dispose);
+    await active.start();
+    store.next = const UnavailableProof();
+    now = now.add(const Duration(minutes: 1));
+    elapsed = const Duration(minutes: 1);
+    cache.locked = true;
+    active.didChangeAppLifecycleState(AppLifecycleState.paused);
+    await active.apply(const UnavailableProof());
+    expect(cache.snapshot, isNotNull);
+    expect(cache.clearCount, 0);
+    cache.locked = false;
+    active.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await active.refresh();
+    await active.apply(const UnavailableProof());
+    expect(active.value, isTrue);
+    expect(cache.snapshot!.paidThroughMs, millis(expiry));
+  });
+
+  test('retries an unavailable cached lease when unlocked offline', () async {
+    final expiry = now.add(const Duration(hours: 1));
+    cache.snapshot = AccessLease(
+      store: BillingStore.apple,
+      verifiedAtMs: millis(now),
+      paidThroughMs: millis(expiry),
+      lastObservedMs: millis(now),
+    );
+    cache.locked = true;
+    final active = controller();
+    addTearDown(active.dispose);
+    await active.start();
+    expect(active.value, isFalse);
+    cache.locked = false;
+    active.didChangeAppLifecycleState(AppLifecycleState.resumed);
+    await active.refresh();
+    await active.apply(const UnavailableProof());
+    expect(active.value, isTrue);
+    expect(cache.snapshot!.paidThroughMs, millis(expiry));
+  });
+
   test(
     'method channel publishes only the five bounded App Group lease fields',
     () async {
@@ -156,17 +204,30 @@ void main() {
 
 class _MemoryLease implements LeaseStore {
   AccessLease? snapshot;
+  bool locked = false;
+  int clearCount = 0;
+
+  void _checkUnlocked() {
+    if (locked) {
+      throw PlatformException(code: 'leaseProtectedDataUnavailable');
+    }
+  }
 
   @override
-  Future<AccessLease?> read() async => snapshot;
+  Future<AccessLease?> read() async {
+    _checkUnlocked();
+    return snapshot;
+  }
 
   @override
   Future<void> write(AccessLease lease) async {
+    _checkUnlocked();
     snapshot = lease;
   }
 
   @override
   Future<void> clear() async {
+    clearCount++;
     snapshot = null;
   }
 }
