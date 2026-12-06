@@ -1,0 +1,94 @@
+name: CI
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  dart:
+    name: Flutter core verification
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/github-flutter-setup
+      - name: Verify vendored picker provenance
+        run: python3 tool/verify-vendored-picker.py
+      - name: Verify release and workflow contracts
+        shell: pwsh
+        run: |
+          pwsh -NoProfile -File tool/verify.ps1 -Check HostedBuild
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          foreach ($platform in @('Android', 'iOS')) {
+            pwsh -NoProfile -File tool/release.ps1 -Platform $platform -SelfTest
+            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          }
+      - name: Check formatting
+        run: |
+          paths=(lib test)
+          if [[ -d integration_test ]]; then paths+=(integration_test); fi
+          dart format --output=none --set-exit-if-changed "${paths[@]}"
+      - name: Static analysis
+        run: flutter analyze --fatal-infos --fatal-warnings
+      - name: Unit and widget tests
+        run: flutter test --coverage
+      - name: Check whitespace
+        run: git diff --check
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: dart-coverage
+          path: coverage/lcov.info
+          retention-days: 14
+          if-no-files-found: error
+  android:
+    name: Android native build and picker tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/github-android-build
+  ios:
+    name: iOS native verification
+    runs-on: macos-26
+    timeout-minutes: 45
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_26.5.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/github-flutter-setup
+      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        with:
+          path: ~/Library/Caches/org.swift.swiftpm
+          key: spm-${{ runner.os }}-${{ runner.arch }}-26.5-${{ hashFiles('ios/**/Package.resolved', 'pubspec.lock') }}
+      - name: Native fixtures and unsigned device build
+        shell: pwsh
+        run: pwsh -NoProfile -File tool/verify.ps1 -Check IosHost
+      - name: Xcode static analysis (device target)
+        run: |
+          set -o pipefail
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
+            -configuration Release -destination 'generic/platform=iOS' \
+            CODE_SIGNING_ALLOWED=NO analyze | tee xcode-analysis.log
+      - name: Retain analysis report
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: xcode-analysis
+          path: xcode-analysis.log
+          retention-days: 14
+          if-no-files-found: warn

@@ -2,6 +2,12 @@
 [CmdletBinding()]
 param()
 $ErrorActionPreference = 'Stop'
-# The tracked blueprint contains the canonical implementation.
+# Do not restore retired historical workflow files into an existing checkout.
+$null = & git ls-files --error-unmatch -- pubspec.yaml 2>$null
+if ($LASTEXITCODE -eq 0) {
+    & flutter pub get --enforce-lockfile
+    exit $LASTEXITCODE
+}
+# The tracked blueprint contains the canonical initial scaffold implementation.
 & (Join-Path $PSScriptRoot '../blueprints/flutter-qr-scanner/workspace/tool/bootstrap.ps1') @PSBoundParameters
 exit $LASTEXITCODE

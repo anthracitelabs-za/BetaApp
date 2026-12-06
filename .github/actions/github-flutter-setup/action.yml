@@ -1,18 +1,19 @@
 name: GitHub Flutter Setup
-description: Install pinned Flutter and cache SDK and Pub dependencies
+description: Install checksum-pinned Flutter and restore locked dependencies
 runs:
   using: composite
   steps:
-    - uses: subosito/flutter-action@1a449444c387b1966244ae4d4f8c696479add0b2 # v2
+    - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
       with:
-        flutter-version: '3.50.2'
-        channel: stable
-        cache: 'true'
-        pub-cache: 'true'
-    - name: Verify SDK versions
-      shell: bash
-      run: |
-        flutter --version --machine | jq -e '.frameworkVersion == "3.50.2" and .dartSdkVersion == "3.14.2"'
+        path: .dart_tool/toolchain-3.50.2
+        key: flutter-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('blueprints/flutter-qr-scanner/workspace/tool/install-flutter.ps1') }}
+    - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: ~/.pub-cache
+        key: pub-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('pubspec.lock', 'blueprints/flutter-qr-scanner/workspace/tool/install-flutter.ps1') }}
+    - name: Install pinned Flutter
+      shell: pwsh
+      run: pwsh -NoProfile -File tool/install-flutter.ps1
     - name: Restore locked dependencies
       shell: bash
       run: flutter pub get --enforce-lockfile

@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Core', 'AndroidBoot', 'AndroidFlow', 'IosShare', 'IosFlow', 'Android', 'iOS', 'HostedBuild', 'Checkpoints')]
+    [ValidateSet('Core', 'AndroidBoot', 'AndroidFlow', 'IosShare', 'IosHost', 'IosFlow', 'Android', 'iOS', 'HostedBuild', 'Checkpoints')]
     [string]$Check
 )
 $ErrorActionPreference = 'Stop'
@@ -82,6 +82,7 @@ function Get-IosSimulator {
 }
 
 function Test-IosShare {
+    param([switch]$DeviceTarget)
     if (-not $IsMacOS) { throw 'Run the native Vision fixture on the macOS lane.' }
     $output = '.dart_tool/qrscanner-share-fixture'
     [IO.Directory]::CreateDirectory((Join-Path (Get-Location).ProviderPath '.dart_tool')) | Out-Null
@@ -90,8 +91,16 @@ function Test-IosShare {
         Invoke-Checked (Join-Path (Get-Location).ProviderPath $output) @()
     }
 
-    Invoke-Checked flutter @('build', 'ios', '--simulator', '--debug', '--dart-define=QRSCANNER_TEST_MODE=true')
-    $extension = 'build/ios/iphonesimulator/Runner.app/PlugIns/ScanShare.appex/Info.plist'
+    if ($DeviceTarget) {
+        Invoke-Checked flutter @('build', 'ios', '--release', '--no-codesign')
+        $sdk = 'iphoneos'
+        $configuration = 'Release'
+    } else {
+        Invoke-Checked flutter @('build', 'ios', '--simulator', '--debug', '--dart-define=QRSCANNER_TEST_MODE=true')
+        $sdk = 'iphonesimulator'
+        $configuration = 'Debug'
+    }
+    $extension = "build/ios/$sdk/Runner.app/PlugIns/ScanShare.appex/Info.plist"
     if (-not (Test-Path -LiteralPath $extension -PathType Leaf)) { throw 'ScanShare.appex is missing from Runner.app.' }
     $extensionPoint = & /usr/libexec/PlistBuddy -c 'Print :NSExtension:NSExtensionPointIdentifier' $extension
     if ($LASTEXITCODE -ne 0 -or ($extensionPoint -join '').Trim() -ne 'com.apple.share-services') {
@@ -99,7 +108,7 @@ function Test-IosShare {
     }
     # plutil emits JSON so the dotted entitlement name is read as a literal key.
     foreach ($project in @(@{ Target = 'Runner'; File = 'Runner/Runner.entitlements' }, @{ Target = 'ScanShare'; File = 'ScanShare/ScanShare.entitlements' })) {
-        $context = & xcodebuild -project ios/Runner.xcodeproj -target $project.Target -configuration Debug -sdk iphonesimulator -showBuildSettings
+        $context = & xcodebuild -project ios/Runner.xcodeproj -target $project.Target -configuration $configuration -sdk $sdk -showBuildSettings
         $expected = [regex]::Escape($project.File)
         if ($LASTEXITCODE -ne 0 -or ($context -join [char]10) -notmatch "(?m)^\s*CODE_SIGN_ENTITLEMENTS = $expected\s*$") {
             throw "Expected App Group signing settings for $($project.Target)."
@@ -145,12 +154,11 @@ function Test-HostedIos {
     $run = Invoke-RestMethod -Uri "https://api.github.com/repos/$repository/actions/runs/$runId" -TimeoutSec 30
     $head = [string]$run.head_sha
     if ($head -cnotmatch '^[a-f0-9]{40}$') { throw 'The hosted run has an invalid commit ID.' }
-    $lane = if ($Gate -eq 'IosShare') { 'ios-share' } else { 'ios-flow' }
-    $branch = "scanner-verify/$lane/$($head.Substring(0, 12))"
-    if ($run.path -cnotmatch '^\.github/workflows/ios-native\.yml(?:@.+)?$' -or
-        $run.event -cne 'push' -or $run.head_branch -cne $branch -or
+    if ($Gate -eq 'IosFlow') { throw 'Record physical iOS device-flow verification for the exact candidate; CI no longer runs this flow.' }
+    if ($run.path -cnotmatch '^\.github/workflows/ci\.yml(?:@.+)?$' -or
+        $run.event -cne 'push' -or $run.head_branch -cne 'main' -or
         $run.status -cne 'completed' -or $run.conclusion -cne 'success') {
-        throw 'The hosted run has not passed the requested iOS gate.'
+        throw 'The hosted run has not passed the consolidated CI gate.'
     }
 
     Invoke-Checked git @('diff', '--quiet', $head, '--')
@@ -173,6 +181,7 @@ switch ($Check) {
     }
     'AndroidBoot' { Test-AndroidBoot }
     'AndroidFlow' { Test-AndroidFlow }
+    'IosHost' { Test-IosShare -DeviceTarget }
     'IosShare' { if ($IsMacOS) { Test-IosShare } else { Test-HostedIos 'IosShare' } }
     'IosFlow' { if ($IsMacOS) { Test-IosFlow } else { Test-HostedIos 'IosFlow' } }
     'Android' {
@@ -188,24 +197,19 @@ switch ($Check) {
         Test-IosFlow
     }
     'HostedBuild' {
-        $native = Get-Content -Raw -LiteralPath '.github/workflows/ios-native.yml'
-        $verify = Get-Content -Raw -LiteralPath '.github/workflows/verify.yml'
+        $ci = Get-Content -Raw -LiteralPath '.github/workflows/ci.yml'
         $release = Get-Content -Raw -LiteralPath '.github/workflows/release.yml'
-        foreach ($required in @('scanner-verify/ios-share/**', 'scanner-verify/ios-flow/**', '3d3c42e5aac5ba805825da76410c181273ba90b1', '-Check IosShare', '-Check IosFlow', 'macos-26')) {
-            if (-not $native.Contains($required)) { throw "Early iOS workflow is missing: $required" }
+        foreach ($required in @('Flutter core verification', 'Android native build and picker tests', 'iOS native verification', '-Check IosHost')) {
+            if (-not $ci.Contains($required)) { throw "CI is missing: $required" }
         }
-        foreach ($required in @('3d3c42e5aac5ba805825da76410c181273ba90b1', 'install-flutter.ps1', '-Check Core', '-Check Android', '-Check iOS', 'macos-26')) {
-            if (-not $verify.Contains($required)) { throw "Verify workflow is missing: $required" }
+        if ($ci -match 'simctl|start-emulator|sdkmanager.*system-images|\$\{\{\s*secrets\.') {
+            throw 'CI must not boot virtual devices or consume signing secrets.'
         }
-        foreach ($required in @('workflow_dispatch', 'environment: store-release', 'release.ps1', 'macos-26', 'cf430e030ddbb5b0abf93d22962f4752f3646cd9')) {
+        foreach ($required in @('needs: evidence', 'github.event.repository.private == true', 'environment: store-release', 'release.ps1', 'review_evidence')) {
             if (-not $release.Contains($required)) { throw "Release workflow is missing: $required" }
         }
-        if (($native + $verify) -match '(?m)\$\{\{\s*secrets\.' -or $release -match '(?im)\b(altool|fastlane|notarytool|upload-to-app-store|upload-to-play-store)\b') {
-            throw 'A verification workflow references secrets, or release workflow contains a direct upload.'
-        }
-        if ($release -cnotmatch '(?m)^jobs:\r?\n  sign:\r?\n    if: \$\{\{ github\.event\.repository\.private == true \}\}\r?$' -or
-            (($release -split '(?m)^jobs:\r?\n', 2)[-1] -match '(?m)^  (?!sign:)[a-zA-Z_][\w-]*:')) {
-            throw 'The release workflow must have one sign job guarded by repository privacy.'
+        if ($release -match '(?im)\b(altool|fastlane|notarytool|upload-to-app-store|upload-to-play-store)\b') {
+            throw 'Release workflow must not publish directly.'
         }
         $tokens = $null
         $errors = $null

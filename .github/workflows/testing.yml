@@ -1,4 +1,4 @@
-name: TESTING - ARM64 Release APK
+name: Testing - ARM64 Release APK
 
 on:
   push:

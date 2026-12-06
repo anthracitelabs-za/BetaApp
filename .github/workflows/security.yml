@@ -1,0 +1,116 @@
+name: Security
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 2 * * 1'
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: security-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  candidate:
+    name: Locate successful exact-commit CI
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    outputs:
+      run_id: ${{ steps.lookup.outputs.run_id }}
+    steps:
+      - name: Require main and successful CI for this SHA
+        id: lookup
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          test "$GITHUB_REF" = refs/heads/main
+          run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=100" --jq '[.workflow_runs[] | select(.head_branch == "main" and .conclusion == "success")][0].id // empty')
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+  mobsf:
+    name: MobSF release APK security report
+    needs: candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - name: Download APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
+        with:
+          name: android-release-apk
+          path: artifacts
+          github-token: ${{ github.token }}
+          run-id: ${{ needs.candidate.outputs.run_id }}
+      - name: Start MobSF
+        env:
+          MOBSF_IMAGE: ${{ vars.MOBSF_IMAGE || 'opensecurity/mobile-security-framework-mobsf@sha256:815bb96de3c78a22e0a0996c667c164a227239c9d8a4aba80f188d247b928954' }}
+        run: |
+          set -euo pipefail
+          if [[ ! "$MOBSF_IMAGE" =~ ^(docker.io/)?opensecurity/mobile-security-framework-mobsf(@sha256:[0-9a-f]{64}|:[a-zA-Z0-9._-]+@sha256:[0-9a-f]{64})$ ]]; then
+            echo "::error::MOBSF_IMAGE override must be an approved digest-pinned MobSF image."
+            exit 1
+          fi
+          API_KEY=$(openssl rand -hex 32)
+          echo "::add-mask::$API_KEY"
+          echo "MOBSF_API_KEY=$API_KEY" >> "$GITHUB_ENV"
+          docker run -d --name mobsf -p 127.0.0.1:8000:8000 \
+            -e MOBSF_API_KEY="$API_KEY" "$MOBSF_IMAGE"
+          for attempt in $(seq 1 60); do
+            if curl -fsS http://127.0.0.1:8000/ >/dev/null; then exit 0; fi
+            sleep 5
+          done
+          exit 1
+      - name: Scan Android APK
+        env:
+          APK_VARIANT: release
+        run: |
+          set -euo pipefail
+          URL=http://127.0.0.1:8000
+          RESPONSE=$(curl -fsS -H "Authorization: $MOBSF_API_KEY" \
+            -F "file=@artifacts/app-${APK_VARIANT}.apk" "$URL/api/v1/upload")
+          HASH=$(jq -er '.hash' <<< "$RESPONSE")
+          FILE=$(jq -er '.file_name' <<< "$RESPONSE")
+          TYPE=$(jq -er '.scan_type' <<< "$RESPONSE")
+          curl -fsS --max-time 900 -H "Authorization: $MOBSF_API_KEY" \
+            --data-urlencode "hash=$HASH" --data-urlencode "file_name=$FILE" \
+            --data-urlencode "scan_type=$TYPE" "$URL/api/v1/scan" > mobsf-scan.json
+          curl -fsS --max-time 120 -H "Authorization: $MOBSF_API_KEY" \
+            --data-urlencode "hash=$HASH" "$URL/api/v1/report_json" > mobsf-report.json
+          jq -e 'type == "object" and (has("error") | not) and (has("app_name") or has("package_name"))' mobsf-report.json >/dev/null
+      - name: Retain report
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: mobsf-security-report-release
+          path: mobsf-report.json
+          retention-days: 14
+          if-no-files-found: error
+      - name: Remove container
+        if: always()
+        run: docker rm -f mobsf || true
+  sonarcloud-export:
+    name: Export SonarCloud analysis results (review required)
+    needs: candidate
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+        id: checkout
+        with:
+          persist-credentials: false
+      - name: Test export behaviour
+        run: python3 .github/scripts/test_sonarcloud_export.py
+      - name: Download existing SonarCloud analysis
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+          SONAR_PROJECT_KEY: ${{ vars.SONAR_PROJECT_KEY || secrets.SONAR_PROJECT_KEY }}
+        run: python3 .github/scripts/sonarcloud_export.py
+      - name: Upload SonarCloud data
+        if: always() && !cancelled() && steps.checkout.outcome == 'success'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
+        with:
+          name: sonarcloud-report-${{ github.run_id }}-${{ github.run_attempt }}
+          path: sonarcloud-export/
+          retention-days: 14
+          if-no-files-found: error

@@ -48,9 +48,9 @@ Run commands from the Flutter project root in PowerShell 7.3+ with the pinned SD
 | Bootstrap from bundle | `pwsh -NoProfile -File blueprints/flutter-qr-scanner/workspace/tool/bootstrap.ps1` |
 | Restore tracked checkout | `pwsh -NoProfile -File tool/bootstrap.ps1` |
 | Pinned SDK installer | `pwsh -NoProfile -File tool/install-flutter.ps1` |
-| Start dedicated AVD | `pwsh -NoProfile -File tool/start-emulator.ps1` |
+| Hosted verification | `.github/workflows/ci.yml` (host tests and device-target compilation; no virtual devices) |
 
-Verification and final gates:
+Verification and final gates (device-flow commands are local/manual only; hosted CI does not boot virtual devices):
 
 ```powershell
 flutter test test/app_shell_test.dart
@@ -60,7 +60,7 @@ flutter test test/scanner_database_test.dart
 flutter test test/camera_page_test.dart
 flutter test test/gallery_decoder_test.dart
 flutter test test/share_inbox_test.dart
-pwsh -NoProfile -File tool/verify.ps1 -Check IosShare
+pwsh -NoProfile -File tool/verify.ps1 -Check IosHost
 flutter test test/payload_test.dart
 flutter test test/code_actions_test.dart
 flutter test test/qr_maker_test.dart
@@ -137,7 +137,7 @@ Use 4, 8, 12, 16, 24, 32 logical pixel spacing, 12 control radius and 20 card ra
 |---|---|
 | `ANDROID_HOME` or `ANDROID_SDK_ROOT` | Installed SDK with platforms 35 and 36, NDK 28.2.13676358 and CMake 3.22.1. Align Flutter's saved `android-sdk` setting when present. Designated API 36 emulator is `qrscanner-ci` |
 | `DEVELOPER_DIR` | Hosted macOS job configuration selects Xcode 26.5 |
-| `QRSCANNER_IOS_RUN_ID` | Successful public iOS native verification run for the exact local candidate when verifying Step 6 or 16 from Windows |
+| `QRSCANNER_IOS_RUN_ID` | Successful public consolidated CI push run for the exact candidate when verifying native host checks from Windows |
 | `QRSCANNER_TEST_MODE` | Explicit debug-only Dart define; never valid in a release |
 | Store public keys and HTTPS policy endpoints | Named CI configuration in blueprint §10. Consumed as Dart defines only for real release |
 | Signing material | Private release mirror's approved `store-release` environment, consumed by the release script |

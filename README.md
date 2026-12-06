@@ -21,7 +21,7 @@ flutter test test/batch_review_test.dart
 pwsh -NoProfile -File tool/verify.ps1 -Check Core
 ```
 
-Core verification restores locked dependencies, checks formatting, runs static analysis, and runs the Flutter test suite. The [Android and core workflow](.github/workflows/core.yml) and [iOS workflow](.github/workflows/ios-native.yml) cover the native builds.
+Core verification restores locked dependencies, checks formatting, runs static analysis, and runs the Flutter test suite. The consolidated [CI workflow](.github/workflows/ci.yml) covers host tests, Android release APK checks and unsigned iOS device compilation. Runtime and privacy checks use physical devices; see [CI/CD and release evidence](docs/remediation-closeout.md#physical-device-verification-open-synthetic-data-only).
 
 ## Find the code
 
