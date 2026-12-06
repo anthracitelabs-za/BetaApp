@@ -205,6 +205,19 @@ void main() {
           ],
         },
         {
+          'eventKey': 'sensitive',
+          'captures': [
+            {
+              'raw': '\u2060wifi:T:WPA;S:Example;P:fixture;;',
+              'format': 'qrCode',
+              'left': 0.1,
+              'top': 0.2,
+              'right': 0.3,
+              'bottom': 0.4,
+            },
+          ],
+        },
+        {
           'eventKey': 'valid',
           'captures': [
             {
@@ -222,7 +235,7 @@ void main() {
     final received = await IosShareInbox.readPending(
       onInvalid: () => invalid++,
     );
-    expect(invalid, 1);
+    expect(invalid, 2);
     expect(received, hasLength(1));
     expect(received.single.eventKey, 'valid');
     expect(received.single.captures.single.left, 0.1);

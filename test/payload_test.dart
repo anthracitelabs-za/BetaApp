@@ -66,6 +66,18 @@ void main() {
     expect(parse('  WIFI:S:example;T:WPA;;  ').isSensitive, isTrue);
   });
 
+  test('protects Wi-Fi with invisible prefix padding', () {
+    for (final prefix in ['\u0000', '\u200b', '\u202e', '\u2060']) {
+      final raw = '${prefix}wifi:T:WPA;S:Example;P:fixture;;';
+      final payload = parse(raw);
+      expect(payload.isSensitive, isTrue);
+      expect(payload.raw, raw);
+      expect(payload.action, isNull);
+    }
+    expect(parse('\u2060ordinary text').isSensitive, isFalse);
+    expect(parse('Notes about WIFI: networks').isSensitive, isFalse);
+  });
+
   test(
     'validates product and book checksums and keeps the original format',
     () {

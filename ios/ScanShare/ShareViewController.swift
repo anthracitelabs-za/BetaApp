@@ -10,8 +10,17 @@ struct SharedCode: Codable, Hashable {
     let bottom: Double
 
     var canSave: Bool {
-        let ignored = CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: "\u{FEFF}"))
-        return !raw.trimmingCharacters(in: ignored).uppercased().hasPrefix("WIFI:")
+        // Match Dart's isWifiCredential without changing the original value.
+        let prefix = raw.unicodeScalars.drop(while: { scalar in
+            switch scalar.value {
+            case 0x0000...0x0020, 0x007F...0x009F, 0x00A0, 0x1680, 0x180E,
+                 0x2000...0x200F, 0x2028...0x202F, 0x205F...0x206F, 0x3000, 0xFEFF:
+                return true
+            default:
+                return false
+            }
+        })
+        return !String(prefix).uppercased().hasPrefix("WIFI:")
     }
     var clipboardText: String? {
         if canSave { return raw }

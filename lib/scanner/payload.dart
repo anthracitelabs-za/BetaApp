@@ -62,6 +62,16 @@ class ParsedPayload {
 
 ParsedPayload parseCapture(Capture capture) => _Parser(capture).parse();
 
+// Match Wi-Fi credentials even when leading control or invisible formatting
+// characters hide the prefix. Do not normalize the raw value or enable actions
+// on malformed payloads. Keep this range in sync with SharedCode.canSave.
+final _wifiPrefixPadding = RegExp(
+  r'^[\x00-\x20\x7f-\x9f\u00a0\u1680\u180e\u2000-\u200f\u2028-\u202f\u205f-\u206f\u3000\ufeff]+',
+);
+
+bool isWifiCredential(String raw) =>
+    raw.replaceFirst(_wifiPrefixPadding, '').toUpperCase().startsWith('WIFI:');
+
 final _formatPunctuation = RegExp('[^a-z0-9]');
 
 String normalizeBarcodeFormat(String format) {
@@ -135,7 +145,7 @@ class _Parser {
 
   ParsedPayload parse() {
     final upper = value.toUpperCase();
-    final sensitive = upper.startsWith('WIFI:');
+    final sensitive = isWifiCredential(raw);
     final scheme = _scheme.firstMatch(value)?.group(1)?.toLowerCase();
     final result = switch (scheme) {
       'https' || 'http' => _web(),

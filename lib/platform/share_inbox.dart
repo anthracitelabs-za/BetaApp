@@ -4,6 +4,7 @@ import 'package:flutter/services.dart';
 import 'package:path/path.dart' as path;
 import 'package:qrscanner/scanner/capture_port.dart';
 import 'package:qrscanner/scanner/gallery_decoder.dart';
+import 'package:qrscanner/scanner/payload.dart';
 
 const _shareChannel = MethodChannel('dev.scanner.qrscanner/share');
 const androidShareChannel = _shareChannel;
@@ -227,7 +228,7 @@ class IosShareInbox {
         }
         when raw.isNotEmpty &&
             format.isNotEmpty &&
-            !raw.trimLeft().toUpperCase().startsWith('WIFI:') &&
+            !isWifiCredential(raw) &&
             0 <= left &&
             left <= right &&
             right <= 1 &&
