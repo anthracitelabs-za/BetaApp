@@ -1,0 +1,200 @@
+import 'dart:async';
+import 'dart:io';
+
+import 'package:flutter/services.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:qrscanner/library/library_repository.dart';
+import 'package:qrscanner/platform/share_inbox.dart';
+import 'package:qrscanner/scanner/capture_port.dart';
+import 'package:qrscanner/scanner/shared_image_flow_view_model.dart';
+
+void main() {
+  final messenger =
+      TestWidgetsFlutterBinding.ensureInitialized().defaultBinaryMessenger;
+  const channel = MethodChannel('test/shared-image-flow');
+  const capture = Capture(raw: '00012345', format: 'qrCode');
+  final androidTicket = {
+    'eventKey': 'android-share',
+    'path': File('shared.png').absolute.path,
+  };
+  final iosEnvelope = {
+    'eventKey': 'ios-share',
+    'captures': [
+      {
+        'raw': capture.raw,
+        'format': capture.format,
+        'left': 0.0,
+        'top': 0.0,
+        'right': 1.0,
+        'bottom': 1.0,
+      },
+    ],
+  };
+  late bool allowed;
+  late List<MethodCall> calls;
+  late _FakeLibrary library;
+  late List<ShareImportFailure> importFailures;
+  late int saveFailures;
+
+  setUp(() {
+    allowed = true;
+    calls = [];
+    library = _FakeLibrary();
+    importFailures = [];
+    saveFailures = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      calls.add(call);
+      return switch (call.method) {
+        'takeSharedImages' => [androidTicket],
+        'takeSharedResults' => [
+          if (!calls.any((call) => call.method == 'acknowledgeShare'))
+            iosEnvelope,
+        ],
+        'acknowledgeShare' => true,
+        _ => throw StateError('Unexpected share method'),
+      };
+    });
+  });
+
+  tearDown(() => messenger.setMockMethodCallHandler(channel, null));
+
+  SharedImageFlowViewModel create({
+    TargetPlatform platform = TargetPlatform.android,
+  }) => SharedImageFlowViewModel(
+    platform: platform,
+    decodeImage: (_) async => [capture],
+    library: library,
+    hasAccess: () => allowed,
+    onImportFailure: importFailures.add,
+    onSaveFailure: () => saveFailures++,
+    channel: channel,
+  );
+
+  test('blocks native reads and drains on access restoration', () async {
+    allowed = false;
+    final model = create();
+    addTearDown(model.dispose);
+    await model.drain();
+    expect(model.snapshot.allowed, isFalse);
+    expect(model.snapshot.captures, isNull);
+    expect(calls, isEmpty);
+
+    final delivered = Completer<void>();
+    model.addListener(() {
+      if (model.snapshot.captures != null && !delivered.isCompleted) {
+        delivered.complete();
+      }
+    });
+    allowed = true;
+    model.accessChanged();
+    await delivered.future;
+    await model.drain();
+
+    expect(model.snapshot.allowed, isTrue);
+    final snapshot = model.snapshot;
+    expect(snapshot.captures, [capture]);
+    expect(snapshot.captures!.clear, throwsUnsupportedError);
+    expect(() => snapshot.saved.add(capture), throwsUnsupportedError);
+    expect(() => snapshot.saving.add(capture), throwsUnsupportedError);
+    expect(
+      calls.where((call) => call.method == 'acknowledgeShare'),
+      hasLength(1),
+    );
+    model.select(capture);
+    expect(model.snapshot.selected, same(capture));
+    model.clearSelection();
+    expect(model.snapshot.selected, isNull);
+    model.clearResults();
+    expect(model.snapshot.captures, isNull);
+    expect(snapshot.captures, [capture]);
+  });
+
+  test(
+    'pauses iOS acknowledgement when access changes during persistence',
+    () async {
+      final model = create(platform: TargetPlatform.iOS);
+      addTearDown(model.dispose);
+
+      final draining = model.drain();
+      await library.receiptStarted.future;
+      expect(calls.map((call) => call.method), ['takeSharedResults']);
+      allowed = false;
+      model.accessChanged();
+      library.receipt.complete(true);
+      await draining;
+
+      expect(model.snapshot.captures, isNull);
+      expect(model.snapshot.saved, isEmpty);
+      expect(calls.map((call) => call.method), ['takeSharedResults']);
+      allowed = true;
+      model.accessChanged();
+      await model.drain();
+      expect(model.snapshot.captures, isNull);
+      expect(
+        calls.where((call) => call.method == 'acknowledgeShare'),
+        hasLength(1),
+      );
+      expect(importFailures, isEmpty);
+    },
+  );
+
+  test('coalesces an in-flight save and publishes its completion', () async {
+    final model = create();
+    addTearDown(model.dispose);
+    await model.drain();
+    final saving = model.save(capture);
+    final beforeCompletion = model.snapshot;
+    await model.save(capture);
+    expect(library.saves, 1);
+    expect(beforeCompletion.saving, {capture});
+
+    library.write.complete(1);
+    await saving;
+    expect(model.snapshot.saving, isEmpty);
+    expect(model.snapshot.saved, {capture});
+    expect(beforeCompletion.saved, isEmpty);
+    expect(saveFailures, 0);
+  });
+
+  test('ignores save failures that complete after disposal', () async {
+    final model = create();
+    await model.drain();
+    final saving = model.save(capture);
+    final snapshot = model.snapshot;
+    var notifications = 0;
+    model.addListener(() => notifications++);
+    model.dispose();
+
+    library.write.completeError(StateError('write failed'));
+    await saving;
+    expect(model.snapshot, same(snapshot));
+    expect(notifications, 0);
+    expect(saveFailures, 0);
+    expect(importFailures, isEmpty);
+  });
+}
+
+class _FakeLibrary extends LibraryRepository {
+  final receiptStarted = Completer<void>();
+  final receipt = Completer<bool>();
+  final write = Completer<int?>();
+  int saves = 0;
+
+  @override
+  Future<bool> recordIosEnvelope(IosSharedResult result) {
+    if (receiptStarted.isCompleted) return Future.value(false);
+    receiptStarted.complete();
+    return receipt.future;
+  }
+
+  @override
+  Future<int?> saveExplicit(
+    Capture capture, {
+    required HistorySource source,
+    String? originKey,
+  }) {
+    expect(source, HistorySource.share);
+    saves++;
+    return write.future;
+  }
+}
