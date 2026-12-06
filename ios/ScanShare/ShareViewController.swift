@@ -160,6 +160,24 @@ private func captureFormat(_ symbology: VNBarcodeSymbology) -> String {
 #endif
 
 #if canImport(UIKit)
+import UIKit
+
+extension SharedCode {
+    @MainActor
+    @discardableResult
+    func copyToPasteboard(_ pasteboard: UIPasteboard, now: Date = Date()) -> Bool {
+        guard let text = clipboardText else { return false }
+        pasteboard.setItems(
+            [["public.utf8-plain-text": text]],
+            options: [
+                .localOnly: true,
+                .expirationDate: now.addingTimeInterval(120),
+            ]
+        )
+        return true
+    }
+}
+
 struct SharedResultEnvelope: Codable {
     let schemaVersion: Int
     let eventKey: String
@@ -199,6 +217,8 @@ enum SharedResultQueue {
         var values = URLResourceValues()
         values.isExcludedFromBackup = true
         try directory.setResourceValues(values)
+        guard try directory.resourceValues(forKeys: [.isExcludedFromBackupKey])
+            .isExcludedFromBackup == true else { throw Failure.unavailable }
         let destination = directory.appendingPathComponent(envelope.eventKey + ".json")
         if files.fileExists(atPath: destination.path) { return }
         guard try pendingFiles(in: directory).count < 20 else { throw Failure.full }
@@ -271,7 +291,6 @@ enum SharedResultQueue {
 #endif
 
 #if canImport(UIKit) && SCAN_SHARE_EXTENSION
-import UIKit
 
 private struct ShareLease: Decodable {
     let schemaVersion: Int
@@ -436,20 +455,14 @@ final class ShareViewController: UIViewController {
             label.adjustsFontForContentSizeCategory = true
             label.numberOfLines = 0
             results.addArrangedSubview(label)
-            if let clipboardText = code.clipboardText {
+            if code.clipboardText != nil {
                 let copy = UIButton(type: .system)
                 configure(copy, title: code.canSave ? "Copy" : "Copy network name")
                 copy.accessibilityLabel = code.canSave
                     ? "Copy result \(index + 1)"
                     : "Copy network name \(index + 1)"
                 copy.addAction(UIAction { _ in
-                    UIPasteboard.general.setItems(
-                        [["public.utf8-plain-text": clipboardText]],
-                        options: [
-                            .localOnly: true,
-                            .expirationDate: Date().addingTimeInterval(120),
-                        ]
-                    )
+                    code.copyToPasteboard(.general)
                 }, for: .touchUpInside)
                 results.addArrangedSubview(copy)
             }

@@ -25,6 +25,12 @@ plugins {
     id("com.android.library")
 }
 
+// The app build's verification metadata covers external artifact bytes;
+// this project lock records the picker dependency graph's selected versions.
+dependencyLocking {
+    lockAllConfigurations()
+}
+
 kotlin {
     compilerOptions {
         jvmTarget = org.jetbrains.kotlin.gradle.dsl.JvmTarget.JVM_17

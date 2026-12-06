@@ -2,7 +2,9 @@
     xmlns:tools="http://schemas.android.com/tools"
     package="io.flutter.plugins.imagepicker">
 
-    <application>
+    <application
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false">
         <provider
             android:name="io.flutter.plugins.imagepicker.ImagePickerFileProvider"
             android:authorities="${applicationId}.flutter.image_provider"
