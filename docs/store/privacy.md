@@ -20,6 +20,6 @@ A website opens only when you choose to open its link. A browser lookup sends yo
 
 ## Data controls
 
-You can disable history capture, clear your history and delete individual records, favorites and batches. You can view, export and delete existing records after access expires. Removing app data or uninstalling removes app-local records. Copies saved to another location and purchase records managed by the original store have their own retention controls.
+You can disable history capture, clear your history and delete individual records, favorites and batches. Deleting a batch also deletes all captures in that batch. You can view, export and delete existing records after access expires. Removing app data or uninstalling removes app-local records. Copies saved to another location and purchase records managed by the original store have their own retention controls.
 
 Use the support contact in the store listing for privacy questions and assistance with local data controls.

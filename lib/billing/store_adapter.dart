@@ -68,7 +68,11 @@ abstract interface class StoreAdapter {
 }
 
 class RevenueCatStore implements StoreAdapter {
-  RevenueCatStore();
+  RevenueCatStore({
+    String iosPublicKey = _iosKey,
+    String androidPublicKey = _androidKey,
+  }) : _iosPublicKey = iosPublicKey,
+       _androidPublicKey = androidPublicKey;
 
   static const _entitlement = 'full_access';
   static const _iosKey = String.fromEnvironment('QRSCANNER_RC_IOS_PUBLIC_KEY');
@@ -82,6 +86,8 @@ class RevenueCatStore implements StoreAdapter {
     BillingPeriod.yearly: 'P1Y',
   };
 
+  final String _iosPublicKey;
+  final String _androidPublicKey;
   final _updates = StreamController<StoreProof>.broadcast();
   Future<void>? _configured;
   bool _listening = false;
@@ -99,13 +105,16 @@ class RevenueCatStore implements StoreAdapter {
 
   Future<void> _configure() {
     if (_disposed) throw const StoreUnavailable();
-    return _configured ??= _initialize();
+    return _configured ??= _initialize().onError<Object>((error, stackTrace) {
+      _configured = null;
+      Error.throwWithStackTrace(error, stackTrace);
+    });
   }
 
   Future<void> _initialize() async {
     final key = switch (store) {
-      BillingStore.apple => _iosKey,
-      BillingStore.google => _androidKey,
+      BillingStore.apple => _iosPublicKey,
+      BillingStore.google => _androidPublicKey,
       null => '',
     };
     if (key.isEmpty) throw const StoreUnavailable();

@@ -1,6 +1,6 @@
 # BetaApp — Remediation checklist
 
-**Baseline:** `1f68d602`. **Status:** Proposed; all six packages remain open. See [plan.md](plan.md) for constraints and the single review methodology. This replaces R01–R33; these are work packages, not mandates to implement every possible improvement.
+**Audit baseline** `1f68d602`. **Status** In progress. See [plan.md](plan.md) for constraints and the review methodology for the six work packages that replaced R01–R33.
 
 ## 1. Privacy hardening — High
 
@@ -24,7 +24,7 @@
 
 ## 3. Data integrity — High
 
-- [ ] Verify the complete batch-deletion path and correct any mismatch with the privacy contract.
+- [x] Verify the complete batch-deletion path and correct any mismatch with the privacy contract.
 
 **Scope:** SEC-07, conditional ARCH-04. If deletion is absent, implement the smallest confirmed-delete flow using the existing repository and transaction/foreign-key behavior. Preserve read, export and deletion after entitlement expiry; do not enable unrelated gated writes. Review database constraints and migrations only if the fix requires a schema change.
 
@@ -65,3 +65,14 @@
 ## Common completion check
 
 Apply Code Review and Quality only: correctness, readability, architecture, security and performance. Verify focused regressions and relevant existing gates, review scoped diffs, preserve protected-main conventions and obtain required review before merge. Start package 5's baseline check now; close it only after applicable fixes and final documentation. Mark packages complete only on evidence, including justified no-change outcomes. No new tracker or per-subtask ceremony.
+
+## Execution evidence
+
+Work started from `5d51baf60b975006c66c01c793c683a9aa1ffd16` on `fix/remediation-billing-and-batch`. Graphify indexed the same base commit. The local changes were reviewed directly against the diff.
+
+- **Privacy.** The existing Wi-Fi classifier blocks persistence through history, QR creation, batch ingestion, exchange and iOS share receipts. Result copy sends the network name alone for valid Wi-Fi codes. The iOS extension already uses a local-only, expiring pasteboard write. The broader credential policy and review of clipboard behavior across the app remain open.
+- **Reliability.** `lib/billing/store_adapter.dart` clears a failed setup future and shares one in-flight attempt across callers. `test/store_adapter_test.dart` covers concurrent callers, a transient setup failure and successful reuse. Shared-image previews accumulate until the user returns to the scanner. The iOS share extension waits for the provider callback without a deadline. Both paths remain open for runtime verification. Android already uses bounded provider workers and publishes a typed timeout.
+- **Data integrity.** `lib/batch/batch_page.dart` confirms deletion from the saved batch list even after expiry. `lib/batch/batch_repository.dart` deletes the selected session and uses the existing foreign key to remove its captures. `test/batch_review_test.dart` covers cancellation, post-expiry deletion and preservation of unrelated records.
+- **Security baseline.** The base commit passed the Flutter core and Android native jobs, including strict Android dependency verification. Android share verification and iOS native verification also passed. The Sonar export ZIP matched its GitHub artifact digest. Its latest main analysis was `1f68d602` and showed an open `swift:S6288` Keychain finding, a failing new-code security rating and incomplete export coverage. The exported main component list had no Dart files. The vendored picker provenance check passed, and OSV returned no matching advisories for the 104 locked public Pub dependencies. Exact-candidate native CI, physical-device checks and current security evidence remain open. [Core run](https://github.com/anthracitelabs-za/BetaApp/actions/runs/47691813828) · [Sonar export](https://github.com/anthracitelabs-za/BetaApp/actions/runs/47691813808)
+- **Documentation.** `README.md` documents the pinned toolchain, verification commands and code layout. `docs/store/privacy.md` explains that deleting a batch also removes its captures. Publication fields still require release-owner input.
+- **Local verification.** `tool/verify.ps1 -Check Core` passed with Flutter 3.50.2 and Dart 3.14.2, including all 138 Flutter tests. The billing and post-expiry deletion regression tests failed as expected when the buggy behaviors were restored in a temporary copy. The Android and iOS release-script self-tests passed with synthetic inputs.

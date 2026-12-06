@@ -74,6 +74,41 @@ class _BatchPageState extends State<BatchPage> {
     if (mounted) _refresh();
   }
 
+  Future<void> _delete(BatchSession session) async {
+    if (_busy) return;
+    setState(() => _busy = true);
+    try {
+      final confirmed = await showDialog<bool>(
+        context: context,
+        builder: (context) => AlertDialog(
+          title: const Text('Delete batch?'),
+          content: Text('Delete “${session.title}” and all its captures?'),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(context, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () => Navigator.pop(context, true),
+              child: const Text('Delete batch'),
+            ),
+          ],
+        ),
+      );
+      if (!mounted || confirmed != true) return;
+      await widget.repository.deleteSession(session.id);
+      if (mounted) _refresh();
+    } catch (_) {
+      if (mounted) {
+        ScaffoldMessenger.of(context).showSnackBar(
+          const SnackBar(content: Text('Could not delete the batch.')),
+        );
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) => Scaffold(
     appBar: AppBar(title: const Text('Batches')),
@@ -93,6 +128,8 @@ class _BatchPageState extends State<BatchPage> {
                 onPressed: _refresh,
                 child: const Text('Could not load batches. Retry'),
               )
+            else if (snapshot.connectionState != ConnectionState.done)
+              const LinearProgressIndicator()
             else if (snapshot.data case final sessions?)
               if (sessions.isEmpty)
                 const Text('No batches yet.')
@@ -103,11 +140,13 @@ class _BatchPageState extends State<BatchPage> {
                     subtitle: Text(
                       session.closedAtMs == null ? 'In progress' : 'Stopped',
                     ),
-                    trailing: const Icon(Icons.chevron_right),
-                    onTap: () => _open(session),
-                  )
-            else
-              const LinearProgressIndicator(),
+                    trailing: IconButton(
+                      icon: const Icon(Icons.delete_outline),
+                      tooltip: 'Delete ${session.title}',
+                      onPressed: _busy ? null : () => _delete(session),
+                    ),
+                    onTap: _busy ? null : () => _open(session),
+                  ),
           ],
         ),
       ),
