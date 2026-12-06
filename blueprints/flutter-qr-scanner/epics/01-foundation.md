@@ -12,7 +12,7 @@ The app boots on Android and SQLite persists offline records.
 
 ## Stack
 
-Flutter 3.50.1 with bundled Dart 3.14.0. Material UI 1.12.0 and the other Dart packages are already resolved by the bootstrap. The tracked `pubspec.lock` governs transitive versions. Bootstrap records the root ignore rules before committing the scaffold and early iOS workflow. Run all task commands from the project root. For local progress use `$architect-next .architect/flutter-qr-scanner`.
+Flutter 3.50.2 with bundled Dart 3.14.2. Material UI 1.12.0 and the other Dart packages are already resolved by the bootstrap. The tracked `pubspec.lock` governs transitive versions. Bootstrap records the root ignore rules before committing the scaffold and early iOS workflow. Run all task commands from the project root. For local progress use `$architect-next .architect/flutter-qr-scanner`.
 
 | Task | Command |
 |---|---|

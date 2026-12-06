@@ -39,7 +39,7 @@ $null = Get-Command flutter -ErrorAction Stop
 $flutterVersion = & flutter --version --machine
 if ($LASTEXITCODE -ne 0) { throw 'Unable to read the Flutter SDK version.' }
 $version = ($flutterVersion -join [Environment]::NewLine) | ConvertFrom-Json
-if ($version.frameworkVersion -ne '3.50.1' -or $version.dartSdkVersion -ne '3.14.0') {
+if ($version.frameworkVersion -ne '3.50.2' -or $version.dartSdkVersion -ne '3.14.2') {
     throw 'Install the pinned Flutter SDK using tool/install-flutter.ps1 before bootstrap.'
 }
 
@@ -122,7 +122,7 @@ if (-not (Test-Path -LiteralPath 'pubspec.yaml' -PathType Leaf)) {
             '  path_provider: 2.1.6'
             '  path: 1.9.1'
             '  barcode: 2.2.9'
-            '  csv: 8.0.0'
+            '  csv: 8.0.2'
         ) -join [string][char]10
         $testPackages = @(
             '  integration_test:'

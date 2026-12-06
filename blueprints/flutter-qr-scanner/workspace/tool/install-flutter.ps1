@@ -1,20 +1,20 @@
 #Requires -Version 7.3
 [CmdletBinding()]
-param([string]$Destination = '.dart_tool/toolchain')
+param([string]$Destination = '.dart_tool/toolchain-3.50.2')
 $ErrorActionPreference = 'Stop'
 $architecture = [string][Runtime.InteropServices.RuntimeInformation]::ProcessArchitecture
 
 if ($IsWindows -and $architecture -eq 'X64') {
-    $asset = 'stable/windows/flutter_windows_3.50.1-stable.zip'
-    $sha256 = '33c1e3d4dd08f1136ddb9c7976cfd2b0ab20296f1565b78ba176a4cbb4e140eb'
+    $asset = 'stable/windows/flutter_windows_3.50.2-stable.zip'
+    $sha256 = '66e36808bef44e7eea605e13cb18e809ff6529d4fbda8bb330a0a1e6603775e8'
     $executableName = 'flutter.bat'
 } elseif ($IsLinux -and $architecture -eq 'X64') {
-    $asset = 'stable/linux/flutter_linux_3.50.1-stable.tar.xz'
-    $sha256 = '4ad17fc8462fbcef2ba19ff4a78c0a16b7147fde1add8578e267ea62cdb92678'
+    $asset = 'stable/linux/flutter_linux_3.50.2-stable.tar.xz'
+    $sha256 = '7a625ddf6a3370342e36e9a8b81092150f02455457ba81a17286e1ad0fd71462'
     $executableName = 'flutter'
 } elseif ($IsMacOS -and $architecture -eq 'Arm64') {
-    $asset = 'stable/macos/flutter_macos_arm64_3.50.1-stable.zip'
-    $sha256 = '872883d49965e0cc1d8e477d2d87f2f45930d13f94b34889e53783586f04c715'
+    $asset = 'stable/macos/flutter_macos_arm64_3.50.2-stable.zip'
+    $sha256 = 'b68ccf5b6632f71ab0c8c7071e9e5017880933a311c164a51c7d03719f7d9578'
     $executableName = 'flutter'
 } else {
     throw "No checked Flutter archive for host architecture $architecture."
@@ -51,7 +51,7 @@ if (-not (Test-Path -LiteralPath $flutter -PathType Leaf)) {
 $versionLines = & $flutter --version --machine
 if ($LASTEXITCODE -ne 0) { throw 'The installed Flutter binary failed to start.' }
 $version = ($versionLines -join [Environment]::NewLine) | ConvertFrom-Json
-if ($version.frameworkVersion -ne '3.50.1' -or $version.dartSdkVersion -ne '3.14.0') {
+if ($version.frameworkVersion -ne '3.50.2' -or $version.dartSdkVersion -ne '3.14.2') {
     throw 'SDK executable version does not match the checked archive pin.'
 }
 if ($env:GITHUB_PATH) {
