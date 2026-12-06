@@ -1,0 +1,67 @@
+# BetaApp — Remediation checklist
+
+**Baseline:** `1f68d602`. **Status:** Proposed; all six packages remain open. See [plan.md](plan.md) for constraints and the single review methodology. This replaces R01–R33; these are work packages, not mandates to implement every possible improvement.
+
+## 1. Privacy hardening — High
+
+- [ ] Review and address confirmed privacy gaps across the existing payload parser, library, QR creation, batch, exchange, result clipboard and iOS share extension.
+
+**Scope:** SEC-01/02. Verify the existing Wi-Fi protections first. Agree which additional credential formats need protection and how explicit copy/save/share and existing records should behave. Reuse existing classification and platform code where practical. Unify clipboard behavior only where a real privacy gap exists; no blanket restriction on ordinary text.
+
+**Done when:** Approved sensitive cases obey the same rules across entry points and persistence/export; ordinary data and existing deletion rights are preserved; clipboard behavior is appropriate for sensitive content. No silent deletion or raw credential logging.
+
+**Verification:** `flutter test test/payload_test.dart test/library_test.dart test/qr_maker_test.dart test/batch_capture_test.dart test/scan_exchange_test.dart test/code_actions_test.dart test/ios_share_receipt_test.dart`; relevant native/clipboard checks if changed.
+
+## 2. Reliability fixes — High
+
+- [ ] Fix reproducible billing recovery and image processing/resource-management problems.
+
+**Scope:** ARCH-03/05/06, SEC-06. Check the cached failed RevenueCat initialization future, repeated shared-image accumulation, Dart/iOS provider deadlines and Android worker exhaustion. Use existing control flows and typed errors. Set limits based on observed behavior rather than arbitrary new policies. Avoid timeouts that leave overlapping native work or prematurely delete files.
+
+**Done when:** Transient billing failure can recover without duplicate listeners or weakening entitlement checks; confirmed ingestion failures have bounded, recoverable behavior and safe cleanup; retained result growth is controlled where needed.
+
+**Verification:** `flutter test test/entitlement_test.dart test/paywall_test.dart test/gallery_decoder_test.dart test/camera_page_test.dart test/share_inbox_test.dart test/shared_image_flow_test.dart test/shared_image_flow_view_model_test.dart`; run affected native provider/picker tests through existing CI.
+
+## 3. Data integrity — High
+
+- [ ] Verify the complete batch-deletion path and correct any mismatch with the privacy contract.
+
+**Scope:** SEC-07, conditional ARCH-04. If deletion is absent, implement the smallest confirmed-delete flow using the existing repository and transaction/foreign-key behavior. Preserve read, export and deletion after entitlement expiry; do not enable unrelated gated writes. Review database constraints and migrations only if the fix requires a schema change.
+
+**Done when:** A selected batch can be safely deleted including its dependent events, unrelated records remain intact and deletion works after expiry. Store privacy claims reflect real behavior; any migration preserves existing data.
+
+**Verification:** `flutter test test/batch_review_test.dart test/scanner_database_test.dart test/entitlement_test.dart test/store_metadata_test.dart`; add focused regression cases where absent.
+
+## 4. Code quality — Medium
+
+- [ ] Review affected application and native code for concrete simplifications; implement only changes that improve overall code health.
+
+**Scope:** ARCH-01/02. Inspect `lib/main.dart`, `MainActivity.kt`, `AppDelegate.swift`, `ShareViewController.swift` and code touched by fixes. Target duplicated behavior, confusing branching, inappropriate coupling and unclear error handling. Existing feature boundaries and channel contracts remain the default. No mandatory file decomposition or new architectural layers.
+
+**Done when:** Necessary fixes are readable and maintainable; any refactor demonstrably reduces complexity and preserves behavior. If no useful simplification is found, record that and close without a refactor.
+
+**Verification:** Relevant existing tests for changed modules plus `pwsh -NoProfile -File tool/verify.ps1 -Check Core`; affected native CI lanes for native changes.
+
+## 5. Security verification — High / release gate
+
+- [ ] Establish current baseline evidence, review remaining risks and verify the final candidate.
+
+**Scope:** SEC-03/04/05/08, existing release evidence. Check HEAD and Graphify freshness; inspect SonarCloud artifact findings, analyzed revision and scan scope; review locked dependencies and vendor provenance against available advisories. Verify incoming-intent handling, private storage/backup exclusions, entitlement validation and expiry, and relevant Android/iOS physical-device checks documented in the existing remediation closeout. Database encryption, SBOM generation and extra scanners are conditional on demonstrated need, not automatic requirements.
+
+**Done when:** Confirmed security defects are corrected or explicitly accepted by the owner where appropriate; exact-candidate CI and security evidence are recorded; required device/store checks pass or remain clearly identified release blockers. No clean-security claim based only on export success or historical PR reviews.
+
+**Verification:** Existing GitHub Actions core, Android, iOS, storage/privacy and release verification; `python3 tool/verify-vendored-picker.py`; strict dependency verification and review of current advisories. Use the repository's release self-tests and designated native lanes as applicable. Record unavailable evidence rather than treating it as passed.
+
+## 6. Documentation — Low (required privacy disclosures before release)
+
+- [ ] Replace the placeholder README with concise developer guidance and update relevant existing documentation to match implemented behavior.
+
+**Scope:** ARCH-07/SEC-07. Document setup, architecture overview, test commands and configuration pointers without duplicating the blueprint. Reconcile privacy/store documents with actual deletion, retention, sharing and billing behavior; owner supplies publication details. No additional planning or documentation framework.
+
+**Done when:** Developer instructions are usable and accurate; required privacy disclosures are accurate and publication fields resolved before release.
+
+**Verification:** `flutter test test/store_metadata_test.dart`; compare documented commands and behavior with AGENTS.md, source and existing CI.
+
+## Common completion check
+
+Apply Code Review and Quality only: correctness, readability, architecture, security and performance. Verify focused regressions and relevant existing gates, review scoped diffs, preserve protected-main conventions and obtain required review before merge. Start package 5's baseline check now; close it only after applicable fixes and final documentation. Mark packages complete only on evidence, including justified no-change outcomes. No new tracker or per-subtask ceremony.
