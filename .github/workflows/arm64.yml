@@ -40,6 +40,14 @@ jobs:
       - name: Setup Flutter
         uses: ./.github/actions/github-flutter-setup
 
+      - name: Configure Flutter Java and Maven Central mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          flutter config --jdk-dir "$JAVA_HOME"
+          mkdir -p "$HOME/.gradle/init.d"
+          cp tool/ci-maven-central.init.gradle "$HOME/.gradle/init.d/betaapp-maven-central.gradle"
+
       - name: Build ARM64 release
         run: |
           flutter build apk \

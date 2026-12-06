@@ -11,12 +11,23 @@ runs:
       with:
         cache-read-only: ${{ github.ref != 'refs/heads/main' && github.ref != 'refs/heads/TESTING' }}
     - uses: ./.github/actions/github-flutter-setup
+    - name: Configure Flutter Java and Maven Central mirror
+      shell: bash
+      run: |
+        set -euo pipefail
+        flutter config --jdk-dir "$JAVA_HOME"
+        mkdir -p "$HOME/.gradle/init.d"
+        cp tool/ci-maven-central.init.gradle "$HOME/.gradle/init.d/betaapp-maven-central.gradle"
     - name: SDK diagnostics
       shell: bash
       run: flutter doctor -v
     - name: Build universal debug APK
       shell: bash
       run: flutter build apk --debug --target-platform android-arm,android-arm64,android-x64
+    - name: Android lint and native unit tests
+      working-directory: android
+      shell: bash
+      run: bash gradlew :app:lintDebug :app:testDebugUnitTest
     - name: Build universal release APK
       shell: bash
       run: flutter build apk --release --target-platform android-arm,android-arm64,android-x64
@@ -43,10 +54,6 @@ runs:
           echo "Verified all three Android ABIs in $VARIANT APK."
           du -h "$APK"
         done
-    - name: Android lint and native unit tests
-      working-directory: android
-      shell: bash
-      run: bash gradlew :app:lintDebug :app:testDebugUnitTest
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
       with:
         name: android-debug-apk

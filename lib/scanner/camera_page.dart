@@ -2,6 +2,8 @@ import 'dart:async';
 import 'dart:io';
 
 import 'package:material_ui/material_ui.dart';
+import 'package:qrscanner/batch/batch_controller.dart';
+import 'package:qrscanner/batch/batch_repository.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
 import 'package:qrscanner/scanner/gallery_decoder.dart';
 import 'package:qrscanner/scanner/payload.dart';
@@ -13,11 +15,15 @@ class CameraPage extends StatefulWidget {
     this.capturePort,
     this.pickImage,
     this.decodeImage,
+    this.onCapture,
+    this.batch,
   });
 
   final CapturePort? capturePort;
   final GalleryPick? pickImage;
   final GalleryDecode? decodeImage;
+  final ValueChanged<Capture>? onCapture;
+  final BatchController? batch;
 
   @override
   State<CameraPage> createState() => _CameraPageState();
@@ -38,12 +44,15 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   bool _closing = false;
   bool _importingImage = false;
   bool _torchEnabled = false;
+  late bool _batchAccess;
   double _zoom = 0;
 
   @override
   void initState() {
     super.initState();
     final binding = WidgetsBinding.instance;
+    _batchAccess = widget.batch?.canCapture ?? true;
+    widget.batch?.addListener(_batchChanged);
     _isForeground = switch (binding.lifecycleState) {
       null || AppLifecycleState.resumed => true,
       _ => false,
@@ -63,12 +72,30 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     // The camera widget must attach to the controller before start.
     binding.addPostFrameCallback((_) {
       if (!mounted) return;
-      if (Platform.isAndroid && widget.pickImage == null) {
+      if (Platform.isAndroid &&
+          widget.pickImage == null &&
+          widget.batch == null) {
         unawaited(_openGallery(recoverGalleryImage));
       } else {
         _enqueue(_start);
       }
     });
+  }
+
+  @override
+  void didUpdateWidget(CameraPage oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.batch == widget.batch) return;
+    oldWidget.batch?.removeListener(_batchChanged);
+    widget.batch?.addListener(_batchChanged);
+    _batchChanged();
+  }
+
+  void _batchChanged() {
+    final allowed = widget.batch?.canCapture ?? true;
+    if (_batchAccess == allowed) return;
+    _batchAccess = allowed;
+    _enqueue(allowed ? _start : _stop);
   }
 
   @override
@@ -81,6 +108,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
 
   bool get _canCapture =>
       _isForeground &&
+      _batchAccess &&
       !_importingImage &&
       _result == null &&
       _galleryResults == null &&
@@ -116,10 +144,15 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
 
   void _onCaptures(List<Capture> captures) {
     if (_closing || !_running || !_canCapture || captures.isEmpty) return;
+    if (widget.batch case final batch?) {
+      unawaited(batch.observe(captures));
+      return;
+    }
     // Accept one code per scan. The gate closes before any subsequent frame
     // can be delivered, and Scan again opens it without retaining old payloads.
     setState(() => _result = captures.first);
     _enqueue(_stop);
+    widget.onCapture?.call(captures.first);
   }
 
   void _showFailure(CaptureFailure failure) {
@@ -179,6 +212,8 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       GalleryFailure.imageTooLarge => 'Choose an image no larger than 10 MiB.',
       GalleryFailure.imageTooManyPixels =>
         'Choose an image no larger than 25 megapixels.',
+      GalleryFailure.providerTimeout =>
+        'The image provider did not respond. Choose the image again.',
       GalleryFailure.decodeFailed => 'Could not read this image.',
     };
     ScaffoldMessenger.of(context)
@@ -204,6 +239,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   @override
   void dispose() {
     _closing = true;
+    widget.batch?.removeListener(_batchChanged);
     WidgetsBinding.instance.removeObserver(this);
     unawaited(_subscription.cancel());
     unawaited(_releaseCamera());
@@ -225,17 +261,18 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
     final result = _result;
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Scanner'),
+        title: Text(widget.batch?.snapshot.session.title ?? 'Scanner'),
         actions: [
-          IconButton(
-            tooltip: 'Scan from image',
-            icon: const Icon(Icons.photo_outlined),
-            onPressed: _importingImage
-                ? null
-                : () => unawaited(
-                    _openGallery(widget.pickImage ?? pickGalleryImage),
-                  ),
-          ),
+          if (widget.batch == null)
+            IconButton(
+              tooltip: 'Scan from image',
+              icon: const Icon(Icons.photo_outlined),
+              onPressed: _importingImage
+                  ? null
+                  : () => unawaited(
+                      _openGallery(widget.pickImage ?? pickGalleryImage),
+                    ),
+            ),
         ],
       ),
       body: SafeArea(
@@ -315,6 +352,7 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
                   ],
                 ),
               ),
+            if (widget.batch case final batch?) _BatchControls(batch: batch),
           ],
         ),
       ),
@@ -322,6 +360,12 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
   }
 
   Widget _buildStatus(BuildContext context) {
+    if (!_batchAccess) {
+      return const Text(
+        'Batch capture is unavailable.',
+        textAlign: TextAlign.center,
+      );
+    }
     if (_galleryResults case final captures?) {
       return Column(
         mainAxisSize: MainAxisSize.min,
@@ -370,4 +414,52 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
       textAlign: TextAlign.center,
     );
   }
+}
+
+class _BatchControls extends StatelessWidget {
+  const _BatchControls({required this.batch});
+
+  final BatchController batch;
+
+  @override
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: batch,
+    builder: (context, _) {
+      final status = switch (batch.disposition) {
+        BatchDisposition.duplicate => 'Duplicate ignored.',
+        BatchDisposition.sensitive =>
+          'Wi-Fi credentials are excluded from batches.',
+        BatchDisposition.unavailable => 'Batch capture is unavailable.',
+        _ => null,
+      };
+      final total = batch.snapshot.total;
+      final items = total == 1 ? 'item' : 'items';
+      return Padding(
+        padding: const EdgeInsets.fromLTRB(12, 0, 12, 8),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Semantics(
+              liveRegion: true,
+              child: Text(
+                '$total $items · ${batch.snapshot.distinct} unique',
+                textAlign: TextAlign.center,
+              ),
+            ),
+            if (status != null) Text(status, textAlign: TextAlign.center),
+            if (batch.canRetry)
+              OutlinedButton(
+                onPressed: batch.retry,
+                child: const Text('Retry capture'),
+              ),
+            if (batch.snapshot.session.mode == BatchMode.count)
+              FilledButton(
+                onPressed: batch.canCountAgain ? batch.countAgain : null,
+                child: const Text('Count again'),
+              ),
+          ],
+        ),
+      );
+    },
+  );
 }

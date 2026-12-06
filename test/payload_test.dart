@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qrscanner/library/library_repository.dart';
 import 'package:qrscanner/main.dart';
 import 'package:qrscanner/platform/share_inbox.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
@@ -117,6 +118,40 @@ void main() {
     }
   });
 
+  test('selects preferred repeated vCard properties', () {
+    const raw =
+        'BEGIN:VCARD\n'
+        'VERSION:4.0\n'
+        'FN:Example Contact\n'
+        'TEL;PREF=2:+27110000001\n'
+        'TEL;PREF=1:+27110000002\n'
+        'EMAIL;PREF=2:home@example.invalid\n'
+        'EMAIL;PREF=1:work@example.invalid\n'
+        'END:VCARD';
+    final result = parse(raw);
+    expect(result.kind, PayloadKind.contact);
+    expect(result.raw, raw);
+    expect((result.action as UseFields).values, {
+      'name': 'Example Contact',
+      'number': '+27110000002',
+      'email': 'work@example.invalid',
+    });
+  });
+
+  test('uses the first repeated field when preference is absent', () {
+    const raw =
+        'BEGIN:VCARD\n'
+        'VERSION:3.0\n'
+        'FN:Example Contact\n'
+        'TEL;TYPE=HOME:+27110000001\n'
+        'TEL;TYPE=WORK:+27110000002\n'
+        'END:VCARD';
+    final result = parse(raw);
+    expect(result.kind, PayloadKind.contact);
+    expect(result.raw, raw);
+    expect((result.action as UseFields).values['number'], '+27110000001');
+  });
+
   testWidgets('shows the encoded host and exact link before Open and Copy', (
     tester,
   ) async {
@@ -197,22 +232,43 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('previews saved iOS results without acknowledging them', (
+  testWidgets('previews saved iOS results after durable acknowledgement', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     const url = 'https://example.invalid/p%2Fa';
     final calls = <String>[];
+    final library = _PreviewRepository();
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(androidShareChannel, (call) async {
       calls.add(call.method);
+      if (call.method == 'acknowledgeShare') {
+        expect(library.committed, ['synthetic-result']);
+        expect(call.arguments['eventKey'], 'synthetic-result');
+        return true;
+      }
+      expect(call.method, 'takeSharedResults');
       return [
         {
           'eventKey': 'synthetic-result',
           'captures': [
-            {'raw': url, 'format': 'qrCode'},
-            {'raw': '00012345', 'format': 'ean8'},
+            {
+              'raw': url,
+              'format': 'qrCode',
+              'left': 0.1,
+              'top': 0.1,
+              'right': 0.4,
+              'bottom': 0.4,
+            },
+            {
+              'raw': '00012345',
+              'format': 'ean8',
+              'left': 0.5,
+              'top': 0.5,
+              'right': 0.9,
+              'bottom': 0.9,
+            },
           ],
         },
       ];
@@ -220,7 +276,9 @@ void main() {
     addTearDown(
       () => messenger.setMockMethodCallHandler(androidShareChannel, null),
     );
-    await tester.pumpWidget(ScannerApp(cameraBuilder: (_) => const Scaffold()));
+    await tester.pumpWidget(
+      ScannerApp(library: library, cameraBuilder: (_) => const Scaffold()),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text(url));
     await tester.pumpAndSettle();
@@ -229,7 +287,21 @@ void main() {
     await tester.tap(find.text('Back to codes'));
     await tester.pumpAndSettle();
     expect(find.text('00012345'), findsOneWidget);
-    expect(calls, isNotEmpty);
-    expect(calls, everyElement('takeSharedResults'));
+    expect(calls, ['takeSharedResults', 'acknowledgeShare']);
   });
+}
+
+class _PreviewRepository extends LibraryRepository {
+  final committed = <String>[];
+
+  @override
+  Future<LibraryPreferences> readPreferences() async =>
+      const LibraryPreferences();
+
+  @override
+  Future<bool> recordIosEnvelope(IosSharedResult result) async {
+    if (committed.contains(result.eventKey)) return false;
+    committed.add(result.eventKey);
+    return true;
+  }
 }

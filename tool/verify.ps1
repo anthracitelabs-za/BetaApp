@@ -85,8 +85,10 @@ function Test-IosShare {
     if (-not $IsMacOS) { throw 'Run the native Vision fixture on the macOS lane.' }
     $output = '.dart_tool/qrscanner-share-fixture'
     [IO.Directory]::CreateDirectory((Join-Path (Get-Location).ProviderPath '.dart_tool')) | Out-Null
-    Invoke-Checked xcrun @('swiftc', '-parse-as-library', 'ios/ScanShare/ShareViewController.swift', 'tool/ios-share-fixture.swift', '-o', $output)
-    Invoke-Checked (Join-Path (Get-Location).ProviderPath $output) @()
+    foreach ($fixture in @('blueprints/flutter-qr-scanner/workspace/tool/ios-share-fixture.swift', 'tool/ios-share-fixture.swift')) {
+        Invoke-Checked xcrun @('swiftc', '-parse-as-library', 'ios/ScanShare/ShareViewController.swift', $fixture, '-o', $output)
+        Invoke-Checked (Join-Path (Get-Location).ProviderPath $output) @()
+    }
 
     Invoke-Checked flutter @('build', 'ios', '--simulator', '--debug', '--dart-define=QRSCANNER_TEST_MODE=true')
     $extension = 'build/ios/iphonesimulator/Runner.app/PlugIns/ScanShare.appex/Info.plist'
@@ -111,7 +113,18 @@ function Test-IosShare {
 
 function Test-AndroidFlow {
     $null = Get-AndroidAdb
-    Invoke-Checked flutter @('test', 'integration_test/scanner_flow_test.dart', '-d', 'emulator-5554', '--dart-define=QRSCANNER_TEST_MODE=true')
+    $test = 'integration_test/scanner_flow_test.dart'
+    $deviceArgs = @('-d', 'emulator-5554', '--dart-define=QRSCANNER_TEST_MODE=true')
+    & flutter test $test @deviceArgs 2>&1 | Tee-Object -Variable testOutput
+    $testExit = $LASTEXITCODE
+    if ($testExit -eq 0) { return }
+
+    if (($testOutput -join [char]10) -notmatch 'Failed to load [^\r\n]+: Failed to start Dart Development Service\b') {
+        throw "flutter failed with exit code $testExit."
+    }
+
+    Write-Warning 'Dart Development Service failed before the test loaded. Running the same flow through the Flutter device driver.'
+    Invoke-Checked flutter (@('drive', '--no-dds', '--driver=integration_test/scanner_flow_driver.dart', "--target=$test") + $deviceArgs)
 }
 
 function Test-IosFlow {
@@ -150,7 +163,11 @@ function Test-HostedIos {
 switch ($Check) {
     'Core' {
         Invoke-Checked flutter @('pub', 'get', '--enforce-lockfile')
-        Invoke-Checked dart @('format', '--output=none', '--set-exit-if-changed', 'lib', 'test', 'integration_test')
+        $formatPaths = @('lib', 'test')
+        if (Test-Path -LiteralPath 'integration_test' -PathType Container) {
+            $formatPaths += 'integration_test'
+        }
+        Invoke-Checked dart (@('format', '--output=none', '--set-exit-if-changed') + $formatPaths)
         Invoke-Checked flutter @('analyze', '--fatal-infos', '--fatal-warnings')
         Invoke-Checked flutter @('test', 'test')
     }

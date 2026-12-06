@@ -4,6 +4,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val storeSigning = listOf(
+    "QRSCANNER_ANDROID_KEYSTORE_PATH",
+    "QRSCANNER_ANDROID_STORE_PASSWORD",
+    "QRSCANNER_ANDROID_KEY_PASSWORD",
+    "QRSCANNER_ANDROID_KEY_ALIAS",
+).associateWith { providers.environmentVariable(it).orNull }
+
 android {
     namespace = "dev.scanner.qrscanner"
     compileSdk = flutter.compileSdkVersion
@@ -29,11 +36,51 @@ android {
         versionName = flutter.versionName
     }
 
+    testOptions {
+        unitTests {
+            // Inbox tests do not use resources or the billing manifest.
+            isIncludeAndroidResources = false
+            all {
+                it.jvmArgs(
+                    "--add-opens=java.base/java.lang=ALL-UNNAMED",
+                    "--add-opens=java.base/java.util=ALL-UNNAMED",
+                    "--add-opens=java.base/java.io=ALL-UNNAMED",
+                    "--add-opens=java.base/java.net=ALL-UNNAMED",
+                    "--add-opens=java.base/java.security=ALL-UNNAMED",
+                    "--add-opens=java.base/java.text=ALL-UNNAMED",
+                    "--add-opens=java.base/jdk.internal.access=ALL-UNNAMED",
+                    "--add-opens=java.desktop/java.awt.font=ALL-UNNAMED",
+                    "--add-opens=jdk.compiler/com.sun.tools.javac.api=ALL-UNNAMED",
+                )
+                it.testLogging {
+                    events("passed", "skipped", "failed", "standardError")
+                    exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL
+                    showCauses = true
+                    showStackTraces = true
+                }
+            }
+        }
+    }
+
+    signingConfigs {
+        if (storeSigning.values.any { !it.isNullOrBlank() }) {
+            require(storeSigning.values.all { !it.isNullOrBlank() }) {
+                "Android release signing inputs are incomplete."
+            }
+            create("storeRelease") {
+                storeFile = file(storeSigning.getValue("QRSCANNER_ANDROID_KEYSTORE_PATH")!!)
+                storePassword = storeSigning.getValue("QRSCANNER_ANDROID_STORE_PASSWORD")
+                keyPassword = storeSigning.getValue("QRSCANNER_ANDROID_KEY_PASSWORD")
+                keyAlias = storeSigning.getValue("QRSCANNER_ANDROID_KEY_ALIAS")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            isMinifyEnabled = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.findByName("storeRelease")
         }
     }
 }
@@ -46,4 +93,10 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    testImplementation("junit:junit:4.13.2")
+    testImplementation("androidx.test:core:1.7.0")
+    testImplementation("org.robolectric:robolectric:4.17")
 }

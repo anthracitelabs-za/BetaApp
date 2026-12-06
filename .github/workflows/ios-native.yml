@@ -1,8 +1,12 @@
 name: iOS native verification
 
 on:
+  pull_request:
+    branches:
+      - main
   push:
     branches:
+      - main
       - scanner-verify/ios-share/**
       - scanner-verify/ios-flow/**
 
@@ -28,7 +32,7 @@ jobs:
       - name: Restore the locked scaffold
         run: pwsh -NoProfile -File tool/bootstrap.ps1
       - name: Verify the embedded iOS share extension
-        if: startsWith(github.ref_name, 'scanner-verify/ios-share/')
+        if: github.event_name == 'pull_request' || github.ref_name == 'main' || startsWith(github.ref_name, 'scanner-verify/ios-share/')
         run: pwsh -NoProfile -File tool/verify.ps1 -Check IosShare
       - name: Boot an available iPhone simulator
         if: startsWith(github.ref_name, 'scanner-verify/ios-flow/')

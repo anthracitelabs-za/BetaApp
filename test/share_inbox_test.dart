@@ -153,4 +153,90 @@ void main() {
     expect(failures, isEmpty);
     expect(await directory.list().toList(), isEmpty);
   });
+
+  test('iOS reader continues after an invalid ticket', () async {
+    var invalid = 0;
+    messenger.setMockMethodCallHandler(androidShareChannel, (call) async {
+      expect(call.method, 'takeSharedResults');
+      return [
+        {
+          'eventKey': 'invalid',
+          'captures': [
+            {
+              'raw': 'invalid geometry',
+              'format': 'qrCode',
+              'left': 0.9,
+              'top': 0.1,
+              'right': 0.2,
+              'bottom': 0.4,
+            },
+          ],
+        },
+        {
+          'eventKey': 'valid',
+          'captures': [
+            {
+              'raw': 'valid result',
+              'format': 'qrCode',
+              'left': 0.1,
+              'top': 0.2,
+              'right': 0.3,
+              'bottom': 0.4,
+            },
+          ],
+        },
+      ];
+    });
+    final received = await IosShareInbox.readPending(
+      onInvalid: () => invalid++,
+    );
+    expect(invalid, 1);
+    expect(received, hasLength(1));
+    expect(received.single.eventKey, 'valid');
+    expect(received.single.captures.single.left, 0.1);
+    expect(received.single.captures.single.bottom, 0.4);
+  });
+
+  test('iOS retries acknowledgement without duplicate receipts', () async {
+    final receipts = <String>{};
+    var attempts = 0;
+    var failureCount = 0;
+    messenger.setMockMethodCallHandler(androidShareChannel, (call) async {
+      if (call.method == 'takeSharedResults') {
+        return [
+          {
+            'eventKey': 'retry',
+            'captures': [
+              {
+                'raw': 'example',
+                'format': 'qrCode',
+                'left': 0.0,
+                'top': 0.0,
+                'right': 1.0,
+                'bottom': 1.0,
+              },
+            ],
+          },
+        ];
+      }
+      expect(call.method, 'acknowledgeShare');
+      expect(receipts.contains('retry'), isTrue);
+      attempts++;
+      if (attempts == 1) {
+        throw PlatformException(code: 'cleanupFailed');
+      }
+      return true;
+    });
+    final reader = IosShareInbox(
+      recordReceipt: (result) async {
+        receipts.add(result.eventKey);
+      },
+      onFailure: () => failureCount++,
+    );
+    await reader.drain();
+    await reader.drain();
+    expect(receipts, {'retry'});
+    expect(attempts, 2);
+    expect(failureCount, 1);
+  });
 }

@@ -6,6 +6,7 @@ analyzer:
     - .dart_tool/**
     - android/**
     - ios/**
+    - third_party/**
 linter:
   rules:
     avoid_print: true

@@ -1,7 +1,7 @@
 name: GitHub - SonarQube Cloud Export
 on:
   push:
-    branches: [main, TESTING]
+    branches: [main, TESTING, fix/final-remediation]
   workflow_dispatch:
 permissions:
   contents: read
