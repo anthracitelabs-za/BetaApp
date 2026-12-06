@@ -79,6 +79,15 @@ class _ScannerAppState extends State<ScannerApp> {
     if (_gated) unawaited(_entitlement.start());
     if (widget.cameraBuilder == null && !widget.fixtureMode) {
       unawaited(_pruneExports());
+      unawaited(_pruneGalleryStaging());
+    }
+  }
+
+  Future<void> _pruneGalleryStaging() async {
+    try {
+      await GalleryDecoder().pruneStaging();
+    } catch (_) {
+      // Cache cleanup must not prevent the scanner from opening.
     }
   }
 

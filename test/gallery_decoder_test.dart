@@ -127,6 +127,50 @@ void main() {
     expect(await original.exists(), isTrue);
   });
 
+  test('prunes only abandoned gallery staging', () async {
+    final now = DateTime.now();
+    final stale = now.subtract(const Duration(hours: 25));
+    Future<File> stagedFile(String folder, String name, DateTime modified) async {
+      final directory = await Directory(
+        path.join(staging.path, folder),
+      ).create();
+      final file = File(path.join(directory.path, name));
+      await file.writeAsBytes(base64Decode(_png));
+      await file.setLastModified(modified);
+      return file;
+    }
+
+    final abandoned = await stagedFile(
+      'qrscanner-gallery-abandoned',
+      'selected.png',
+      stale,
+    );
+    final active = await stagedFile(
+      'qrscanner-gallery-$pid-active',
+      'selected.jpg',
+      stale,
+    );
+    final recent = await stagedFile(
+      'qrscanner-gallery-recent',
+      'selected.heic',
+      now,
+    );
+    final unrelated = await stagedFile('other-cache', 'selected.png', stale);
+    final unknown = await stagedFile(
+      'qrscanner-gallery-unknown',
+      'other.png',
+      stale,
+    );
+    final gallery = decoder((_) async => null);
+    await gallery.pruneStaging(now: now);
+
+    expect(await abandoned.exists(), isFalse);
+    expect(await abandoned.parent.exists(), isFalse);
+    for (final retained in [active, recent, unrelated, unknown]) {
+      expect(await retained.exists(), isTrue);
+    }
+  });
+
   test('times out without deleting an active native image', () async {
     await original.writeAsBytes(base64Decode(_png));
     final started = Completer<String>();

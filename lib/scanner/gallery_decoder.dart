@@ -77,6 +77,8 @@ class GalleryDecoder {
 
   static const _maxBytes = 10 * 1024 * 1024;
   static const _maxPixels = 25000000;
+  static const _stagingPrefix = 'qrscanner-gallery-';
+  static String get _processPrefix => '$_stagingPrefix$pid-';
   static const _heicBrands = {
     'heic',
     'heix',
@@ -102,6 +104,40 @@ class GalleryDecoder {
       return await MobileScannerPlatform.instance.analyzeImage(path);
     } finally {
       _nativeAnalysisPending = false;
+    }
+  }
+
+  /// Removes abandoned private analyzer copies after their retention window.
+  Future<void> pruneStaging({DateTime? now}) async {
+    final root = await _temporaryDirectory();
+    if (!await root.exists()) return;
+    final cutoff = (now ?? DateTime.now()).subtract(const Duration(hours: 24));
+    await for (final entry in root.list(followLinks: false)) {
+      final name = path.basename(entry.path);
+      if (entry is! Directory ||
+          !name.startsWith(_stagingPrefix) ||
+          name.startsWith(_processPrefix)) {
+        continue;
+      }
+      try {
+        // Only remove known staging contents; do not follow links or recurse.
+        final contents = await entry.list(followLinks: false).toList();
+        if (contents.isEmpty) {
+          if ((await entry.stat()).modified.isBefore(cutoff)) {
+            await entry.delete();
+          }
+        } else if (contents.length == 1 && contents.single is File) {
+          final file = contents.single as File;
+          if (const {'selected.png', 'selected.jpg', 'selected.heic'}
+                  .contains(path.basename(file.path)) &&
+              (await file.lastModified()).isBefore(cutoff)) {
+            await file.delete();
+            await entry.delete();
+          }
+        }
+      } on FileSystemException {
+        // Cache cleanup is best effort; a later launch can retry.
+      }
     }
   }
 
@@ -148,7 +184,7 @@ class GalleryDecoder {
   ) async {
     try {
       final directory = await (await _temporaryDirectory()).createTemp(
-        'qrscanner-gallery-',
+        _processPrefix,
       );
       final staged = File(path.join(directory.path, 'selected.$extension'));
       try {
