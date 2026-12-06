@@ -5,7 +5,9 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:path/path.dart' as path;
 import 'package:qrscanner/data/scanner_database.dart';
 import 'package:qrscanner/data/share_receipt_writer.dart';
+import 'package:qrscanner/library/library_repository.dart';
 import 'package:qrscanner/platform/share_inbox.dart';
+import 'package:qrscanner/scanner/capture_port.dart';
 import 'package:sqflite_common_ffi/sqflite_ffi.dart';
 
 void main() {
@@ -29,6 +31,59 @@ void main() {
     await database.close();
     await directory.delete(recursive: true);
   });
+
+  test(
+    'completes a previously partially saved envelope without duplication',
+    () async {
+      messenger.setMockMethodCallHandler(androidShareChannel, (call) async {
+        expect(call.method, 'takeSharedResults');
+        return [
+          {
+            'eventKey': 'partial',
+            'captures': [
+              {
+                'raw': '00012345',
+                'format': 'ean8',
+                'left': 0.0,
+                'top': 0.0,
+                'right': 1.0,
+                'bottom': 1.0,
+              },
+              {
+                'raw': 'second',
+                'format': 'qrCode',
+                'left': 0.0,
+                'top': 0.0,
+                'right': 1.0,
+                'bottom': 1.0,
+              },
+            ],
+          },
+        ];
+      });
+      final library = LibraryRepository(openDatabase: () async => database);
+      final existing = await library.saveExplicit(
+        const Capture(raw: '00012345', format: 'ean8'),
+        source: HistorySource.share,
+        originKey: 'ios-share:partial:0',
+      );
+      await library.setFavorite(existing!, true);
+      final envelope = (await IosShareInbox.readPending(
+        onInvalid: () {
+          fail('Valid envelope rejected');
+        },
+      )).single;
+      expect(await library.recordIosEnvelope(envelope), isTrue);
+      expect(await library.recordIosEnvelope(envelope), isFalse);
+      expect(await database.query('share_receipts'), hasLength(1));
+      final history = await database.query('history', orderBy: 'id ASC');
+      expect(history.map((row) => row['raw']), ['00012345', 'second']);
+      expect(history.first['favorite'], 1);
+      await library.clearHistory();
+      expect(await library.recordIosEnvelope(envelope), isFalse);
+      expect(await database.query('history'), isEmpty);
+    },
+  );
 
   test('receipt and history survive restart before acknowledgement', () async {
     var acknowledgements = 0;

@@ -4,7 +4,7 @@ import 'package:sqflite/sqflite.dart';
 
 /// Persist an explicitly saved iOS envelope before native acknowledgement.
 /// The caller supplies receipt time; the native preview does not call this.
-Future<void> recordIosShareReceipt(
+Future<bool> recordIosShareReceipt(
   Database database,
   IosSharedResult result, {
   required int recordedAtMs,
@@ -17,7 +17,7 @@ Future<void> recordIosShareReceipt(
     throw ArgumentError('Sensitive share receipt.');
   }
 
-  await database.transaction((transaction) async {
+  return database.transaction((transaction) async {
     final existing = await transaction.query(
       'share_receipts',
       columns: ['envelope_key'],
@@ -25,12 +25,30 @@ Future<void> recordIosShareReceipt(
       whereArgs: [result.eventKey],
       limit: 1,
     );
-    if (existing.isNotEmpty) return;
+    if (existing.isNotEmpty) return false;
 
     for (var index = 0; index < payloads.length; index++) {
       final payload = payloads[index];
+      final originKey = 'ios-share:${result.eventKey}:$index';
+      final previous = await transaction.query(
+        'history',
+        columns: ['raw', 'format', 'kind', 'source'],
+        where: 'origin_key = ?',
+        whereArgs: [originKey],
+        limit: 1,
+      );
+      if (previous.isNotEmpty) {
+        final row = previous.single;
+        if (row['raw'] != payload.raw ||
+            row['format'] != payload.format ||
+            row['kind'] != payload.kind.name ||
+            row['source'] != 'share') {
+          throw StateError('Conflicting share receipt.');
+        }
+        continue;
+      }
       await transaction.insert('history', {
-        'origin_key': 'ios-share:${result.eventKey}:$index',
+        'origin_key': originKey,
         'format': payload.format,
         'kind': payload.kind.name,
         'raw': payload.raw,
@@ -42,5 +60,6 @@ Future<void> recordIosShareReceipt(
       'envelope_key': result.eventKey,
       'recorded_at_ms': recordedAtMs,
     });
+    return true;
   });
 }

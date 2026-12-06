@@ -26,17 +26,21 @@ class ShareInbox {
     required void Function(List<Capture>) onCaptures,
     required void Function(ShareImportFailure) onFailure,
     MethodChannel channel = androidShareChannel,
+    bool Function()? access,
   }) : _decodeImage = decodeImage,
        _onCaptures = onCaptures,
        _onFailure = onFailure,
-       _channel = channel;
+       _channel = channel,
+       _access = access;
 
   final GalleryDecode _decodeImage;
   final void Function(List<Capture>) _onCaptures;
   final void Function(ShareImportFailure) _onFailure;
   final MethodChannel _channel;
+  final bool Function()? _access;
   final _processed = <String, bool>{};
   Future<void> _pending = Future<void>.value();
+  bool get _allowed => _access?.call() ?? true;
 
   Future<void> drain() {
     final run = _pending.then((_) => _drainOnce());
@@ -45,16 +49,19 @@ class ShareInbox {
   }
 
   Future<void> _drainOnce() async {
+    if (!_allowed) return;
     final tickets = await _channel.invokeListMethod<Object?>(
       'takeSharedImages',
     );
     for (final ticket in tickets ?? const <Object?>[]) {
+      if (!_allowed) return;
       if (ticket case {'eventKey': final String key} when key.isNotEmpty) {
         if (!_processed.containsKey(key)) {
-          await _deliver(ticket);
+          if (!await _deliver(ticket)) return;
           // Keep the outcome when cleanup needs a retry.
           _processed[key] = false;
         }
+        if (!_allowed) return;
         if (!_processed[key]!) {
           final reply = await _channel.invokeMethod<bool>('acknowledgeShare', {
             'eventKey': key,
@@ -70,24 +77,27 @@ class ShareInbox {
     }
   }
 
-  Future<void> _deliver(Map<Object?, Object?> ticket) async {
+  Future<bool> _deliver(Map<Object?, Object?> ticket) async {
     if (ticket['error'] case final String error) {
       _onFailure(
         ShareImportFailure.values.asNameMap()[error] ??
             ShareImportFailure.decodeFailed,
       );
-      return;
+      return true;
     }
     // This is a local filename supplied by native staging. URI strings never
     // reach File, and only native code owns deletion of this copy.
     final staged = ticket['path'];
     if (staged is! String || !path.isAbsolute(staged)) {
       _onFailure(ShareImportFailure.unsupportedScheme);
-      return;
+      return true;
     }
     try {
-      _onCaptures(await _decodeImage(File(staged)));
+      final captures = await _decodeImage(File(staged));
+      if (!_allowed) return false;
+      _onCaptures(captures);
     } on GalleryFailure catch (failure) {
+      if (!_allowed) return false;
       _onFailure(switch (failure) {
         GalleryFailure.unsupportedImage => ShareImportFailure.unsupportedImage,
         GalleryFailure.imageTooLarge => ShareImportFailure.imageTooLarge,
@@ -97,6 +107,7 @@ class ShareInbox {
         GalleryFailure.decodeFailed => ShareImportFailure.decodeFailed,
       });
     }
+    return true;
   }
 }
 
@@ -112,14 +123,18 @@ class IosShareInbox {
     required Future<void> Function(IosSharedResult) recordReceipt,
     required void Function() onFailure,
     MethodChannel channel = _shareChannel,
+    bool Function()? access,
   }) : _recordReceipt = recordReceipt,
        _onFailure = onFailure,
-       _channel = channel;
+       _channel = channel,
+       _access = access;
 
   final Future<void> Function(IosSharedResult) _recordReceipt;
   final void Function() _onFailure;
   final MethodChannel _channel;
+  final bool Function()? _access;
   Future<void> _pending = Future<void>.value();
+  bool get _allowed => _access?.call() ?? true;
 
   Future<void> drain() {
     final run = _pending.then((_) => _drainOnce());
@@ -128,12 +143,15 @@ class IosShareInbox {
   }
 
   Future<void> _drainOnce() async {
+    if (!_allowed) return;
     final results = await readPending(channel: _channel, onInvalid: _onFailure);
     final acknowledged = <String>{};
     for (final result in results) {
+      if (!_allowed) return;
       if (acknowledged.contains(result.eventKey)) continue;
       try {
         await _recordReceipt(result);
+        if (!_allowed) return;
         final reply = await _channel.invokeMethod<bool>('acknowledgeShare', {
           'eventKey': result.eventKey,
         });

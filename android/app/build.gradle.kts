@@ -4,6 +4,13 @@ plugins {
     id("dev.flutter.flutter-gradle-plugin")
 }
 
+val storeSigning = listOf(
+    "QRSCANNER_ANDROID_KEYSTORE_PATH",
+    "QRSCANNER_ANDROID_STORE_PASSWORD",
+    "QRSCANNER_ANDROID_KEY_PASSWORD",
+    "QRSCANNER_ANDROID_KEY_ALIAS",
+).associateWith { providers.environmentVariable(it).orNull }
+
 android {
     namespace = "dev.scanner.qrscanner"
     compileSdk = flutter.compileSdkVersion
@@ -55,13 +62,25 @@ android {
         }
     }
 
+    signingConfigs {
+        if (storeSigning.values.any { !it.isNullOrBlank() }) {
+            require(storeSigning.values.all { !it.isNullOrBlank() }) {
+                "Android release signing inputs are incomplete."
+            }
+            create("storeRelease") {
+                storeFile = file(storeSigning.getValue("QRSCANNER_ANDROID_KEYSTORE_PATH")!!)
+                storePassword = storeSigning.getValue("QRSCANNER_ANDROID_STORE_PASSWORD")
+                keyPassword = storeSigning.getValue("QRSCANNER_ANDROID_KEY_PASSWORD")
+                keyAlias = storeSigning.getValue("QRSCANNER_ANDROID_KEY_ALIAS")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // Keep native/JVM release code optimized and obfuscated by R8.
             isMinifyEnabled = true
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))
+            signingConfig = signingConfigs.findByName("storeRelease")
         }
     }
 }
