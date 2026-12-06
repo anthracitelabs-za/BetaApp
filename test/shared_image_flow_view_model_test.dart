@@ -109,6 +109,89 @@ void main() {
     expect(snapshot.captures, [capture]);
   });
 
+  test('pauses Android previews with later tickets still staged', () async {
+    final pending = {
+      for (var index = 0; index < 20; index++)
+        'image-$index': androidTicket['path']!,
+    };
+    final acknowledgements = <String>[];
+    final resumed = Completer<void>();
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'takeSharedImages') {
+        return [
+          for (final entry in pending.entries)
+            {'eventKey': entry.key, 'path': entry.value},
+        ];
+      }
+      expect(call.method, 'acknowledgeShare');
+      final key = call.arguments['eventKey'] as String;
+      acknowledgements.add(key);
+      final removed = pending.remove(key) != null;
+      if (key == 'later-image' && removed) resumed.complete();
+      return removed;
+    });
+    final model = create();
+    addTearDown(model.dispose);
+    await model.drain();
+    expect(model.snapshot.captures, hasLength(20));
+    expect(model.snapshot.previewFull, isTrue);
+    expect(acknowledgements, hasLength(20));
+
+    pending['later-image'] = androidTicket['path']!;
+    await model.drain();
+    expect(pending.keys, ['later-image']);
+    expect(model.snapshot.captures, hasLength(20));
+
+    model.clearResults();
+    await resumed.future.timeout(const Duration(seconds: 5));
+    expect(pending, isEmpty);
+    expect(acknowledgements.where((key) => key == 'later-image'), hasLength(1));
+    expect(model.snapshot.previewFull, isFalse);
+    expect(model.snapshot.captures, [capture]);
+  });
+
+  test(
+    'finishes the active Android ticket without starting more after dispose',
+    () async {
+      final started = Completer<void>();
+      final decoded = Completer<List<Capture>>();
+      final acknowledgements = <String>[];
+      var decodes = 0;
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'takeSharedImages') {
+          return [
+            androidTicket,
+            {...androidTicket, 'eventKey': 'later-image'},
+          ];
+        }
+        expect(call.method, 'acknowledgeShare');
+        acknowledgements.add(call.arguments['eventKey'] as String);
+        return true;
+      });
+      final model = SharedImageFlowViewModel(
+        platform: TargetPlatform.android,
+        decodeImage: (_) {
+          decodes++;
+          if (!started.isCompleted) started.complete();
+          return decoded.future;
+        },
+        library: library,
+        hasAccess: () => allowed,
+        onImportFailure: importFailures.add,
+        onSaveFailure: () => saveFailures++,
+        channel: channel,
+      );
+      final draining = model.drain();
+      await started.future;
+      model.dispose();
+      decoded.complete([capture]);
+      await draining;
+
+      expect(decodes, 1);
+      expect(acknowledgements, ['android-share']);
+    },
+  );
+
   test(
     'pauses iOS acknowledgement when access changes during persistence',
     () async {

@@ -543,6 +543,10 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
                     child: ListView(
                       padding: const EdgeInsets.all(24),
                       children: [
+                        if (snapshot.previewFull)
+                          const Text(
+                            'Return to the scanner to review more shared images.',
+                          ),
                         if (captures.isEmpty)
                           const Text('No codes found')
                         else
