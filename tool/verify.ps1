@@ -85,8 +85,10 @@ function Test-IosShare {
     if (-not $IsMacOS) { throw 'Run the native Vision fixture on the macOS lane.' }
     $output = '.dart_tool/qrscanner-share-fixture'
     [IO.Directory]::CreateDirectory((Join-Path (Get-Location).ProviderPath '.dart_tool')) | Out-Null
-    Invoke-Checked xcrun @('swiftc', '-parse-as-library', 'ios/ScanShare/ShareViewController.swift', 'tool/ios-share-fixture.swift', '-o', $output)
-    Invoke-Checked (Join-Path (Get-Location).ProviderPath $output) @()
+    foreach ($fixture in @('blueprints/flutter-qr-scanner/workspace/tool/ios-share-fixture.swift', 'tool/ios-share-fixture.swift')) {
+        Invoke-Checked xcrun @('swiftc', '-parse-as-library', 'ios/ScanShare/ShareViewController.swift', $fixture, '-o', $output)
+        Invoke-Checked (Join-Path (Get-Location).ProviderPath $output) @()
+    }
 
     Invoke-Checked flutter @('build', 'ios', '--simulator', '--debug', '--dart-define=QRSCANNER_TEST_MODE=true')
     $extension = 'build/ios/iphonesimulator/Runner.app/PlugIns/ScanShare.appex/Info.plist'

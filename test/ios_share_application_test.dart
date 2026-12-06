@@ -9,15 +9,14 @@ void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
   final messenger = binding.defaultBinaryMessenger;
 
-  tearDown(() {
-    debugDefaultTargetPlatformOverride = null;
-    messenger.setMockMethodCallHandler(androidShareChannel, null);
-  });
-
   testWidgets(
     'imports a deliberately saved native iOS envelope before acknowledging it',
     (tester) async {
       debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
+      addTearDown(() => debugDefaultTargetPlatformOverride = null);
+      addTearDown(
+        () => messenger.setMockMethodCallHandler(androidShareChannel, null),
+      );
       final library = _ReceiptRepository();
       final acknowledgements = <String>[];
       messenger.setMockMethodCallHandler(androidShareChannel, (call) async {

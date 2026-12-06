@@ -127,6 +127,7 @@ class EntitlementController extends ChangeNotifier
   bool _foreground = true;
   bool _disposed = false;
   bool _trySoon = false;
+  bool _retryCachedLease = false;
   int _lastProof = 0;
   int? _lastRevocation;
   int _anchorWall = 0;
@@ -151,17 +152,29 @@ class EntitlementController extends ChangeNotifier
 
   Future<void> start() => _startup ??= _start();
 
-  Future<void> _start() async {
+  static bool _protectedDataUnavailable(Object error) =>
+      error is PlatformException && error.code == 'leaseProtectedDataUnavailable';
+
+  Future<void> _loadCachedLease() async {
     try {
       final cached = await _storage.read();
+      _retryCachedLease = false;
       if (_disposed) return;
-      if (cached != null && cached.isValid && cached.store == store.store) {
+      if (cached != null &&
+          cached.isValid &&
+          cached.store == store.store &&
+          cached.verifiedAtMs >= _lastProof &&
+          _lastRevocation != cached.verifiedAtMs) {
         _lease = cached;
         _lastProof = cached.verifiedAtMs;
       }
-    } catch (_) {
-      // Native secure storage may be unavailable until the device is unlocked.
+    } catch (error) {
+      _retryCachedLease = _protectedDataUnavailable(error);
     }
+  }
+
+  Future<void> _start() async {
+    await _loadCachedLease();
     if (_disposed) return;
     _started = true;
     if (observeLifecycle) {
@@ -210,6 +223,7 @@ class EntitlementController extends ChangeNotifier
         if (!_isCurrentProof(store, verifiedAtMs)) return;
         _lastProof = verifiedAtMs;
         _lastRevocation = verifiedAtMs;
+        _retryCachedLease = false;
         _lease = null;
         _notify();
         await _clear();
@@ -240,9 +254,12 @@ class EntitlementController extends ChangeNotifier
         try {
           await _storage.write(next);
           _lease = next;
-        } catch (_) {
-          _lease = null;
-          await _clear();
+        } catch (error) {
+          if (!_protectedDataUnavailable(error) || _lease == null) {
+            _retryCachedLease = false;
+            _lease = null;
+            await _clear();
+          }
         }
       case UnavailableProof():
         return;
@@ -285,7 +302,8 @@ class EntitlementController extends ChangeNotifier
     try {
       await _storage.write(next);
       _lease = next;
-    } catch (_) {
+    } catch (error) {
+      if (_protectedDataUnavailable(error)) return;
       _lease = null;
       await _clear();
       _notify();
@@ -329,6 +347,16 @@ class EntitlementController extends ChangeNotifier
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     _foreground = state == AppLifecycleState.resumed;
+    if (_foreground && _retryCachedLease) {
+      unawaited(
+        _queue(() async {
+          if (_retryCachedLease && !_disposed) {
+            await _loadCachedLease();
+            _notify();
+          }
+        }),
+      );
+    }
     unawaited(_persistTime());
     _notify();
     _scheduleTick();
