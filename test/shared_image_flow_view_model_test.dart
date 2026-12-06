@@ -153,22 +153,24 @@ void main() {
   });
 
   test(
-    'finishes the active Android ticket without starting more after dispose',
+    'keeps undelivered Android tickets staged after dispose',
     () async {
       final started = Completer<void>();
       final decoded = Completer<List<Capture>>();
       final acknowledgements = <String>[];
+      final pending = {
+        'android-share': androidTicket,
+        'later-image': {...androidTicket, 'eventKey': 'later-image'},
+      };
       var decodes = 0;
       messenger.setMockMethodCallHandler(channel, (call) async {
         if (call.method == 'takeSharedImages') {
-          return [
-            androidTicket,
-            {...androidTicket, 'eventKey': 'later-image'},
-          ];
+          return pending.values.toList();
         }
         expect(call.method, 'acknowledgeShare');
-        acknowledgements.add(call.arguments['eventKey'] as String);
-        return true;
+        final key = call.arguments['eventKey'] as String;
+        acknowledgements.add(key);
+        return pending.remove(key) != null;
       });
       final model = SharedImageFlowViewModel(
         platform: TargetPlatform.android,
@@ -190,7 +192,17 @@ void main() {
       await draining;
 
       expect(decodes, 1);
-      expect(acknowledgements, ['android-share']);
+      expect(model.snapshot.captures, isNull);
+      expect(acknowledgements, isEmpty);
+      expect(pending.keys, ['android-share', 'later-image']);
+      expect(importFailures, isEmpty);
+
+      final replacement = create();
+      addTearDown(replacement.dispose);
+      await replacement.drain();
+      expect(replacement.snapshot.captures, [capture, capture]);
+      expect(acknowledgements, ['android-share', 'later-image']);
+      expect(pending, isEmpty);
     },
   );
 

@@ -1,6 +1,6 @@
 # BetaApp — Remediation plan
 
-**Status:** Proposed; no implementation or repository changes made. Supersedes the previous 33-task proposal.
+**Status:** Implementation in progress. See [todo.md](todo.md) and PR verification for current evidence. Supersedes the previous 33-task proposal.
 
 **Audit baseline:** [`1f68d602`](https://github.com/anthracitelabs-za/BetaApp/commit/1f68d6029cae520c81ae4be513c46043254e79f0). Recheck HEAD and relevant CI evidence before implementation.
 
@@ -32,7 +32,7 @@ Use **Code Review and Quality** as the only Agent Skills workflow. Review correc
 - Preserve local-first processing, exact raw values for permitted content, opt-in history and explicit external actions. Keep Wi-Fi credentials out of durable records, exports and logs. Broader sensitivity rules must be agreed before changing what users may save or share; avoid silent deletion or blanket blocking of legitimate content.
 - Preserve verified offline access through paid-through expiry, revocation behavior and access to existing records for reading, export and deletion after expiry.
 - Keep existing private storage, backup exclusions, secure leases, transaction boundaries and input limits. Ensure any timeout change respects native cancellation, exactly-once completion and temporary-file ownership.
-- Follow [AGENTS.md](https://github.com/anthracitelabs-za/BetaApp/blob/1f68d602/AGENTS.md), including its SDK, native verification and checkpoint conventions. Check the local Flutter hot-reload rule before editing Dart. Do not overwrite existing Architect tasks or checkpoint tags.
+- Follow [AGENTS.md](../AGENTS.md), including its SDK, native verification and checkpoint conventions. Check the local Flutter hot-reload rule if present before editing Dart. Do not overwrite existing Architect tasks or checkpoint tags.
 
 ## What is not required
 
@@ -50,4 +50,4 @@ Release approval requires current exact-candidate verification, review of availa
 - [Remediation closeout](https://github.com/anthracitelabs-za/BetaApp/blob/1f68d602/docs/remediation-closeout.md) and [core CI](https://github.com/anthracitelabs-za/BetaApp/blob/1f68d602/.github/workflows/core.yml).
 - [Flutter architecture](https://docs.flutter.dev/app-architecture/guide), [RevenueCat trusted entitlements](https://www.revenuecat.com/docs/customers/trusted-entitlements), [mobile_scanner 7.5.0](https://pub.dev/packages/mobile_scanner/versions/7.5.0), [sqflite](https://pub.dev/packages/sqflite), [Apple UIPasteboard](https://developer.apple.com/documentation/uikit/uipasteboard), [Android security](https://developer.android.com/privacy-and-security/security-tips), [OWASP MASVS](https://mas.owasp.org/MASVS/).
 
-The preceding audit was targeted and static, not exhaustive. At that audit, two workflows were still running, the SonarCloud artifact had not been inspected internally, and Context7 returned current rather than exact-version purchases_flutter documentation. Revalidate these when relevant. The local Git-ignored Architect tracker was inaccessible; these two Markdown files are supplemental local planning documents, not a replacement tracker. No repository writes are part of this revision.
+The preceding audit was targeted and static, not exhaustive. At that audit, two workflows were still running, the SonarCloud artifact had not been inspected internally, and Context7 returned current rather than exact-version purchases_flutter documentation. Revalidate these when relevant. The local Git-ignored Architect tracker was inaccessible during the audit. These two tracked Markdown files are supplemental remediation documents, not a replacement for existing blueprint task state.

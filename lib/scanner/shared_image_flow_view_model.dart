@@ -59,9 +59,9 @@ class SharedImageFlowViewModel extends ChangeNotifier {
             },
             onFailure: _reportImportFailure,
             channel: channel,
-            // Let the native inbox finish acknowledging an Android share
-            // already handed to the app when this view is disposed.
-            access: hasAccess,
+            // A disposed view cannot present a decoded result. Leave the
+            // native ticket staged for the next review instead.
+            access: () => !_disposed && _hasAccess(),
             canPreview: () => !_disposed && !_previewFull,
           ).drain
         : IosShareInbox(
