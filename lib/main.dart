@@ -1,7 +1,6 @@
 import 'dart:async';
 
 import 'package:flutter/foundation.dart';
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:qrscanner/batch/batch_page.dart';
 import 'package:qrscanner/batch/batch_repository.dart';
@@ -18,6 +17,7 @@ import 'package:qrscanner/scanner/capture_port.dart';
 import 'package:qrscanner/scanner/gallery_decoder.dart';
 import 'package:qrscanner/scanner/payload.dart';
 import 'package:qrscanner/scanner/result_page.dart';
+import 'package:qrscanner/scanner/shared_image_flow_view_model.dart';
 import 'package:qrscanner/theme/scanner_theme.dart';
 
 void main() {
@@ -402,78 +402,37 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
     with WidgetsBindingObserver {
   final _gallery = GalleryDecoder();
   late final _decodeImage = widget.decodeImage ?? _gallery.decode;
-  late final _inbox = ShareInbox(
-    decodeImage: _decodeImage,
-    onCaptures: _showCaptures,
-    onFailure: _showImportFailure,
-    access: () => _allowed,
-  );
-  late final _iosInbox = IosShareInbox(
-    recordReceipt: (result) async {
-      final added = await widget.library.recordIosEnvelope(result);
-      if (!added || !mounted || !_allowed) return;
-      setState(() {
-        _saved.addAll(result.captures);
-        _captures = [...?_captures, ...result.captures];
-      });
-    },
-    onFailure: () => _showImportFailure(ShareImportFailure.decodeFailed),
-    access: () => mounted && _allowed,
-  );
-  final _saved = <Capture>{};
-  final _saving = <Capture>{};
-  List<Capture>? _captures;
-  Capture? _selected;
+  late final SharedImageFlowViewModel _flow;
 
   bool get _isAndroid => widget.platform == TargetPlatform.android;
-  bool get _allowed => widget.access?.value ?? true;
-  late bool _previousAccess;
 
   @override
   void initState() {
     super.initState();
-    _previousAccess = _allowed;
-    widget.access?.addListener(_accessChanged);
+    final access = widget.access;
+    _flow = SharedImageFlowViewModel(
+      platform: widget.platform,
+      decodeImage: _decodeImage,
+      library: widget.library,
+      hasAccess: () => access?.value ?? true,
+      onImportFailure: _showImportFailure,
+      onSaveFailure: _showSaveFailure,
+    );
+    widget.access?.addListener(_flow.accessChanged);
     WidgetsBinding.instance.addObserver(this);
     if (_isAndroid) {
       androidShareChannel.setMethodCallHandler((call) async {
-        if (call.method == 'sharedImagesAvailable') await _drainInbox();
+        if (call.method == 'sharedImagesAvailable') await _flow.drain();
       });
     }
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (mounted) unawaited(_drainInbox());
+      if (mounted) unawaited(_flow.drain());
     });
-  }
-
-  void _accessChanged() {
-    final allowed = _allowed;
-    if (_previousAccess == allowed || !mounted) return;
-    setState(() => _previousAccess = allowed);
-    if (allowed) unawaited(_drainInbox());
   }
 
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
-    if (state == AppLifecycleState.resumed) unawaited(_drainInbox());
-  }
-
-  Future<void> _drainInbox() async {
-    if (!_allowed || !mounted) return;
-    try {
-      if (_isAndroid) {
-        await _inbox.drain();
-      } else {
-        await _iosInbox.drain();
-      }
-    } on PlatformException {
-      _showImportFailure(ShareImportFailure.decodeFailed);
-    } on MissingPluginException {
-      _showImportFailure(ShareImportFailure.decodeFailed);
-    }
-  }
-
-  void _showCaptures(List<Capture> captures) {
-    if (mounted) setState(() => _captures = [...?_captures, ...captures]);
+    if (state == AppLifecycleState.resumed) unawaited(_flow.drain());
   }
 
   void _showImportFailure(ShareImportFailure failure) {
@@ -505,60 +464,44 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
     WidgetsBinding.instance.ensureVisualUpdate();
   }
 
-  void _backToScanner() {
-    setState(() {
-      _captures = null;
-      _selected = null;
-      _saved.clear();
-    });
-  }
-
-  Future<void> _saveShared(Capture capture) async {
-    if (!_allowed || !_saving.add(capture)) return;
-    setState(() {});
-    try {
-      final saved = await widget.library.saveExplicit(
-        capture,
-        source: HistorySource.share,
+  void _showSaveFailure() {
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Could not save the shared scan.')),
       );
-      if (mounted && saved != null && (_captures?.contains(capture) ?? false)) {
-        setState(() => _saved.add(capture));
-      }
-    } catch (_) {
-      if (mounted) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Could not save the shared scan.')),
-        );
-      }
-    } finally {
-      if (mounted) setState(() => _saving.remove(capture));
     }
   }
 
   @override
   void dispose() {
-    widget.access?.removeListener(_accessChanged);
+    widget.access?.removeListener(_flow.accessChanged);
     WidgetsBinding.instance.removeObserver(this);
     if (_isAndroid) androidShareChannel.setMethodCallHandler(null);
+    _flow.dispose();
     super.dispose();
   }
 
   @override
-  Widget build(BuildContext context) {
-    final captures = _captures;
-    if (captures == null || !_allowed) {
+  Widget build(BuildContext context) => ListenableBuilder(
+    listenable: _flow,
+    builder: (context, child) => _buildContent(_flow.snapshot),
+  );
+
+  Widget _buildContent(SharedImageFlowSnapshot snapshot) {
+    final captures = snapshot.captures;
+    if (captures == null || !snapshot.allowed) {
       return widget.scannerHome(_decodeImage);
     }
 
-    final selected = _selected;
+    final selected = snapshot.selected;
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
         if (didPop) return;
         if (selected == null) {
-          _backToScanner();
+          _flow.clearResults();
         } else {
-          setState(() => _selected = null);
+          _flow.clearSelection();
         }
       },
       child: Scaffold(
@@ -566,7 +509,7 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
           leading: IconButton(
             tooltip: 'Back to scanner',
             icon: const Icon(Icons.arrow_back),
-            onPressed: _backToScanner,
+            onPressed: _flow.clearResults,
           ),
           title: const Text('Shared images'),
         ),
@@ -578,18 +521,18 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
                     if (!parseCapture(selected).isSensitive)
                       OutlinedButton(
                         onPressed:
-                            _saved.contains(selected) ||
-                                _saving.contains(selected)
+                            snapshot.saved.contains(selected) ||
+                                snapshot.saving.contains(selected)
                             ? null
-                            : () => _saveShared(selected),
+                            : () => _flow.save(selected),
                         child: Text(
-                          _saved.contains(selected)
+                          snapshot.saved.contains(selected)
                               ? 'Saved'
                               : 'Save to history',
                         ),
                       ),
                     FilledButton(
-                      onPressed: () => setState(() => _selected = null),
+                      onPressed: _flow.clearSelection,
                       child: const Text('Back to codes'),
                     ),
                   ],
@@ -613,7 +556,7 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
                               subtitle: Text(
                                 normalizeBarcodeFormat(capture.format),
                               ),
-                              onTap: () => setState(() => _selected = capture),
+                              onTap: () => _flow.select(capture),
                             ),
                       ],
                     ),
