@@ -5,6 +5,6 @@ description: "Design a complete software architecture and validated blueprint fo
 
 # architect
 
-1. Use the sibling `../_architect-resources` directory relative to this skill as RESOURCE_ROOT. Read `RESOURCE_ROOT/codex/COMPATIBILITY.md` first and apply it throughout this workflow, including to every delegated agent.
+1. Use the sibling `../the-architect-codex` directory relative to this skill as RESOURCE_ROOT. Read `RESOURCE_ROOT/codex/COMPATIBILITY.md` first and apply it throughout this workflow, including to every delegated agent.
 2. Read the complete upstream `skills/architect/SKILL.md` at RESOURCE_ROOT. Also read commands/architect.md for the full command contract; the original architect skill remains the interview state machine. Treat its Claude-only metadata and tool/path references according to the compatibility contract. Follow its instructions and referenced phase, knowledge and template files; do not summarize or replace the workflow.
 3. Use the user's arguments and language. Preserve the upstream gates, output contract, and mode-specific behavior.

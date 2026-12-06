@@ -1,0 +1,11 @@
+{
+  "name": "the-architect-codex",
+  "version": "2.6.0",
+  "description": "Interview, design and validate a self-contained software blueprint for a fresh Codex session. Greenfield and brownfield, English and Spanish.",
+  "author": {
+    "name": "Enrique Henry (upstream); Anthracite Labs (Codex port)"
+  },
+  "repository": "https://github.com/anthracitelabs-za/the-architect-codex",
+  "license": "MIT",
+  "skills": "./codex/skills/"
+}
