@@ -7,6 +7,7 @@ import 'package:qrscanner/library/library_repository.dart';
 import 'package:qrscanner/main.dart';
 import 'package:qrscanner/platform/share_inbox.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
+import 'package:qrscanner/scanner/result_page.dart';
 
 void main() {
   final binding = TestWidgetsFlutterBinding.ensureInitialized();
@@ -75,6 +76,24 @@ void main() {
     expect(find.text('00067890'), findsOneWidget);
     expect(decoded, [coldPath, warmPath]);
     expect(acknowledgements, ['cold-share', 'warm-share']);
+
+    await tester.tap(find.text('00067890'));
+    await tester.pumpAndSettle();
+    final preview = tester.widget<ResultPreview>(find.byType(ResultPreview));
+    expect(preview.payload.raw, '00067890');
+
+    await tester.tap(find.text('Back to codes'));
+    await tester.pumpAndSettle();
+    expect(find.byType(ResultPreview), findsNothing);
+    expect(find.text('00012345'), findsOneWidget);
+    expect(find.text('00067890'), findsOneWidget);
+
+    await tester.tap(find.byTooltip('Back to scanner'));
+    await tester.pumpAndSettle();
+    expect(find.text('Camera fixture'), findsOneWidget);
+    expect(find.text('Shared images'), findsNothing);
+    expect(find.text('00012345'), findsNothing);
+    expect(find.text('00067890'), findsNothing);
   });
 }
 
