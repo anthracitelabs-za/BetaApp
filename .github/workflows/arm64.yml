@@ -55,6 +55,36 @@ jobs:
             --target-platform android-arm64 \
             --split-per-abi
 
+      - name: Sign and verify testing APK
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f "$APK"
+          sdkmanager "build-tools;36.0.0"
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+
+          # This public CI artifact is for sideload testing only.
+          # Never use production signing credentials in this workflow.
+          signing_dir=$(mktemp -d "$RUNNER_TEMP/arm64-signing.XXXXXX")
+          trap 'rm -rf "$signing_dir"' EXIT
+          export TEST_KEY_PASSWORD
+          TEST_KEY_PASSWORD=$(openssl rand -hex 24)
+          echo "::add-mask::$TEST_KEY_PASSWORD"
+          keytool -genkeypair -noprompt -storetype PKCS12 \
+            -keystore "$signing_dir/testing.p12" \
+            -storepass:env TEST_KEY_PASSWORD -keypass:env TEST_KEY_PASSWORD \
+            -alias betaapp-testing -keyalg RSA -keysize 2048 \
+            -validity 365 -dname "CN=BetaApp CI Testing"
+
+          "$tools/zipalign" -P 16 -f 4 "$APK" "$signing_dir/aligned.apk"
+          "$tools/apksigner" sign \
+            --ks "$signing_dir/testing.p12" --ks-key-alias betaapp-testing \
+            --ks-pass env:TEST_KEY_PASSWORD --key-pass env:TEST_KEY_PASSWORD \
+            --out "$signing_dir/signed.apk" "$signing_dir/aligned.apk"
+          "$tools/apksigner" verify --verbose --print-certs "$signing_dir/signed.apk"
+          "$tools/zipalign" -c -P 16 4 "$signing_dir/signed.apk"
+          mv "$signing_dir/signed.apk" "$APK"
+
       - name: Verify APK contents
         shell: bash
         run: |
@@ -87,7 +117,8 @@ jobs:
 
           echo "## ARM64 Release APK" >> "$GITHUB_STEP_SUMMARY"
           echo "- Architecture: arm64-v8a" >> "$GITHUB_STEP_SUMMARY"
-          echo "- Build mode: Release" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Build mode: Release (test-signed, not for production)" >> "$GITHUB_STEP_SUMMARY"
+          echo "- Signing key: ephemeral; future builds may require a clean install" >> "$GITHUB_STEP_SUMMARY"
           echo "- APK size: $SIZE" >> "$GITHUB_STEP_SUMMARY"
 
           sha256sum "$APK"
@@ -95,7 +126,7 @@ jobs:
       - name: Upload ARM64 APK
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7
         with:
-          name: BetaApp-arm64-v8a-release
+          name: BetaApp-arm64-v8a-test-signed-release
           path: ${{ env.APK }}
           compression-level: 0
           retention-days: 14
