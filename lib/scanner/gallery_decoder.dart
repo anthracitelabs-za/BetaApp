@@ -14,6 +14,7 @@ enum GalleryFailure implements Exception {
   imageTooLarge,
   imageTooManyPixels,
   providerTimeout,
+  analysisUnavailable,
   decodeFailed,
 }
 
@@ -69,7 +70,9 @@ class GalleryDecoder {
   GalleryDecoder({
     Future<BarcodeCapture?> Function(String path)? analyzeImage,
     Future<Directory> Function()? temporaryDirectory,
-  }) : _analyzeImage = analyzeImage ?? _analyzeNativeImage,
+    Duration analysisTimeout = const Duration(seconds: 30),
+  }) : _analysisTimeout = analysisTimeout,
+       _analyzeImage = analyzeImage ?? _analyzeNativeImage,
        _temporaryDirectory = temporaryDirectory ?? getTemporaryDirectory;
 
   static const _maxBytes = 10 * 1024 * 1024;
@@ -86,10 +89,21 @@ class GalleryDecoder {
   };
   final Future<BarcodeCapture?> Function(String path) _analyzeImage;
   final Future<Directory> Function() _temporaryDirectory;
+  final Duration _analysisTimeout;
   Future<void> _pending = Future<void>.value();
+  bool _analysisPending = false;
+  static bool _nativeAnalysisPending = false;
 
-  static Future<BarcodeCapture?> _analyzeNativeImage(String path) =>
-      MobileScannerPlatform.instance.analyzeImage(path);
+  static Future<BarcodeCapture?> _analyzeNativeImage(String path) async {
+    // The plugin has a shared Android result handler and no cancellation API.
+    if (_nativeAnalysisPending) throw GalleryFailure.analysisUnavailable;
+    _nativeAnalysisPending = true;
+    try {
+      return await MobileScannerPlatform.instance.analyzeImage(path);
+    } finally {
+      _nativeAnalysisPending = false;
+    }
+  }
 
   /// Reads the supplied file without taking ownership of it.
   Future<List<Capture>> decode(File image) {
@@ -101,9 +115,38 @@ class GalleryDecoder {
 
   Future<List<Capture>> _decode(File image) async {
     try {
+      if (_analysisPending) throw GalleryFailure.analysisUnavailable;
       final bytes = await _readBounded(image);
       final extension = _imageExtension(bytes);
       final size = await _imageSize(bytes);
+      _analysisPending = true;
+      // Bound the caller's wait, not the lifetime of the native operation.
+      // The operation owns its private copy until it actually settles.
+      return await _analyzeStaged(bytes, extension, size).timeout(
+        _analysisTimeout,
+        onTimeout: () => throw GalleryFailure.analysisUnavailable,
+      );
+    } on FileSystemException {
+      throw GalleryFailure.decodeFailed;
+    } on MissingPlatformDirectoryException {
+      throw GalleryFailure.decodeFailed;
+    } on MobileScannerBarcodeException {
+      throw GalleryFailure.decodeFailed;
+    } on PlatformException {
+      throw GalleryFailure.decodeFailed;
+    } on MissingPluginException {
+      throw GalleryFailure.decodeFailed;
+    } on UnsupportedError {
+      throw GalleryFailure.decodeFailed;
+    }
+  }
+
+  Future<List<Capture>> _analyzeStaged(
+    Uint8List bytes,
+    String extension,
+    ui.Size size,
+  ) async {
+    try {
       final directory = await (await _temporaryDirectory()).createTemp(
         'qrscanner-gallery-',
       );
@@ -119,18 +162,8 @@ class GalleryDecoder {
           await directory.delete();
         }
       }
-    } on FileSystemException {
-      throw GalleryFailure.decodeFailed;
-    } on MissingPlatformDirectoryException {
-      throw GalleryFailure.decodeFailed;
-    } on MobileScannerBarcodeException {
-      throw GalleryFailure.decodeFailed;
-    } on PlatformException {
-      throw GalleryFailure.decodeFailed;
-    } on MissingPluginException {
-      throw GalleryFailure.decodeFailed;
-    } on UnsupportedError {
-      throw GalleryFailure.decodeFailed;
+    } finally {
+      _analysisPending = false;
     }
   }
 

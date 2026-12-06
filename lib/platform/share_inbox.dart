@@ -17,6 +17,7 @@ enum ShareImportFailure {
   tooManyImages,
   inboxFull,
   providerTimeout,
+  analysisUnavailable,
   decodeFailed,
 }
 
@@ -115,8 +116,13 @@ class ShareInbox {
         GalleryFailure.imageTooManyPixels =>
           ShareImportFailure.imageTooManyPixels,
         GalleryFailure.providerTimeout => ShareImportFailure.providerTimeout,
+        GalleryFailure.analysisUnavailable =>
+          ShareImportFailure.analysisUnavailable,
         GalleryFailure.decodeFailed => ShareImportFailure.decodeFailed,
       });
+      // A busy or timed-out analyzer did not consume this image. Retry the
+      // native ticket on a later drain instead of deleting its staged copy.
+      if (failure == GalleryFailure.analysisUnavailable) return false;
     }
     return true;
   }

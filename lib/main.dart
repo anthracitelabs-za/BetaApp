@@ -452,6 +452,8 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
         'The scanner is busy importing images. Try again shortly.',
       ShareImportFailure.providerTimeout =>
         'The image provider did not respond. Share the image again.',
+      ShareImportFailure.analysisUnavailable =>
+        'Image analysis is busy or did not respond. Reopen the app to retry.',
       ShareImportFailure.decodeFailed => 'Could not import the shared image.',
     };
     // A cold-start intent can finish before the home scaffold has registered.

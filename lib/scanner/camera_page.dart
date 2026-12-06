@@ -214,6 +214,8 @@ class _CameraPageState extends State<CameraPage> with WidgetsBindingObserver {
         'Choose an image no larger than 25 megapixels.',
       GalleryFailure.providerTimeout =>
         'The image provider did not respond. Choose the image again.',
+      GalleryFailure.analysisUnavailable =>
+        'Image analysis is busy or did not respond. Try again later.',
       GalleryFailure.decodeFailed => 'Could not read this image.',
     };
     ScaffoldMessenger.of(context)

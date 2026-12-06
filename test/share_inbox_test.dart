@@ -154,6 +154,38 @@ void main() {
     expect(await directory.list().toList(), isEmpty);
   });
 
+  test('retains a share while image analysis is unavailable', () async {
+    final image = await staged('busy.img');
+    var busy = true;
+    messenger.setMockMethodCallHandler(androidShareChannel, (call) async {
+      if (call.method == 'takeSharedImages') {
+        return [
+          {'eventKey': 'busy-key', 'path': image.path},
+        ];
+      }
+      expect(call.method, 'acknowledgeShare');
+      acknowledgements.add(call.arguments['eventKey'] as String);
+      await image.delete();
+      return true;
+    });
+    final reader = inbox((_) async {
+      if (busy) throw GalleryFailure.analysisUnavailable;
+      return const [Capture(raw: 'recovered', format: 'qrCode')];
+    });
+
+    await reader.drain();
+    expect(acknowledgements, isEmpty);
+    expect(results, isEmpty);
+    expect(failures, [ShareImportFailure.analysisUnavailable]);
+    expect(await image.exists(), isTrue);
+
+    busy = false;
+    await reader.drain();
+    expect(acknowledgements, ['busy-key']);
+    expect(results.single.single.raw, 'recovered');
+    expect(await image.exists(), isFalse);
+  });
+
   test('iOS reader continues after an invalid ticket', () async {
     var invalid = 0;
     messenger.setMockMethodCallHandler(androidShareChannel, (call) async {
