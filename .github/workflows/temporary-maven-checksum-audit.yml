@@ -1,0 +1,37 @@
+name: Temporary Maven artifact checksum audit
+
+on:
+  push:
+    branches:
+      - fix/arm64-test-signing
+
+permissions: {}
+
+jobs:
+  checksum-audit:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Compare exact Maven Central artifacts against existing Google mirror
+        shell: bash
+        run: |
+          set -euo pipefail
+          central=https://repo.maven.apache.org/maven2
+          mirror=https://maven-central.storage-download.googleapis.com/maven2
+          tmp=$(mktemp -d)
+          trap 'rm -rf "$tmp"' EXIT
+          paths=(
+            org/jetbrains/kotlin/kotlin-test/2.4.20/kotlin-test-2.4.20.jar
+            org/jetbrains/kotlin/kotlin-test/2.4.20/kotlin-test-2.4.20.module
+            org/jetbrains/kotlin/kotlin-test-junit5/2.4.20/kotlin-test-junit5-2.4.20.jar
+            org/jetbrains/kotlin/kotlin-test-junit5/2.4.20/kotlin-test-junit5-2.4.20.module
+            org/mockito/mockito-core/5.24.0/mockito-core-5.24.0.jar
+            org/mockito/mockito-core/5.24.0/mockito-core-5.24.0.pom
+          )
+          for path in "${paths[@]}"; do
+            curl --fail --silent --show-error --retry 4 --retry-all-errors --connect-timeout 10 --max-time 40 --proto '=https' "$central/$path" -o "$tmp/central"
+            curl --fail --silent --show-error --retry 4 --retry-all-errors --connect-timeout 10 --max-time 40 --proto '=https' "$mirror/$path" -o "$tmp/mirror"
+            cmp "$tmp/central" "$tmp/mirror"
+            hash=$(sha256sum "$tmp/central" | cut -d ' ' -f 1)
+            printf 'MATCH %s %s\n' "$hash" "$path"
+          done

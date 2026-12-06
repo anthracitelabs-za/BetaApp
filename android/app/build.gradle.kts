@@ -41,6 +41,11 @@ android {
             // Inbox tests do not use resources or the billing manifest.
             isIncludeAndroidResources = false
             all {
+                // Robolectric downloads its SDK outside Gradle's repository resolver.
+                if (providers.environmentVariable("CI").orNull == "true") {
+                    it.systemProperty("robolectric.dependency.repo.url", "https://maven-central.storage-download.googleapis.com/maven2/")
+                    it.systemProperty("robolectric.dependency.repo.id", "GoogleMavenCentralMirror")
+                }
                 it.jvmArgs(
                     "--add-opens=java.base/java.lang=ALL-UNNAMED",
                     "--add-opens=java.base/java.util=ALL-UNNAMED",
