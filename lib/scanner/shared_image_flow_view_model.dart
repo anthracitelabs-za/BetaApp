@@ -55,6 +55,10 @@ class SharedImageFlowViewModel extends ChangeNotifier {
             decodeImage: decodeImage,
             onCaptures: (captures) {
               _previewedImages++;
+              for (final capture in captures) {
+                _previewPayloadBytes +=
+                    2 * (capture.raw.length + capture.format.length) + 32;
+              }
               _appendCaptures(captures);
             },
             onFailure: _reportImportFailure,
@@ -82,16 +86,23 @@ class SharedImageFlowViewModel extends ChangeNotifier {
   final _saving = <Capture>{};
   // One preview session can display as many images as the native inbox holds.
   static const _previewImageLimit = 20;
+  // Use the native iOS envelope limit as a conservative Android preview
+  // budget. Count UTF-16 payload units and four 64-bit coordinates, not
+  // actual heap usage. Always accept a whole image before pausing.
+  static const _previewPayloadBudget = 1024 * 1024;
   // iOS stores up to 20 saved envelopes in its native inbox.
   static const _iosPreviewLimit = 20;
   final _iosPreviews = <List<Capture>>[];
   bool _olderResultsInLibrary = false;
   int _previewedImages = 0;
+  int _previewPayloadBytes = 0;
   List<Capture>? _captures;
   Capture? _selected;
   bool _disposed = false;
 
-  bool get _previewFull => _previewedImages >= _previewImageLimit;
+  bool get _previewFull =>
+      _previewedImages >= _previewImageLimit ||
+      _previewPayloadBytes >= _previewPayloadBudget;
 
   SharedImageFlowSnapshot get snapshot => _snapshot;
 
@@ -130,6 +141,7 @@ class SharedImageFlowViewModel extends ChangeNotifier {
     if (_disposed) return;
     final resumeInbox = _previewFull;
     _previewedImages = 0;
+    _previewPayloadBytes = 0;
     _captures = null;
     _selected = null;
     _saved.clear();

@@ -496,6 +496,13 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
     }
 
     final selected = snapshot.selected;
+    final notices = [
+      if (snapshot.previewFull)
+        'Return to the scanner to review more shared images.',
+      if (snapshot.olderResultsInLibrary)
+        'Older shared results are in the Library.',
+      if (captures.isEmpty) 'No codes found',
+    ];
     return PopScope(
       canPop: false,
       onPopInvokedWithResult: (didPop, _) {
@@ -542,33 +549,24 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
               : Center(
                   child: ConstrainedBox(
                     constraints: const BoxConstraints(maxWidth: 640),
-                    child: ListView(
+                    child: ListView.builder(
                       padding: const EdgeInsets.all(24),
-                      children: [
-                        if (snapshot.previewFull)
-                          const Text(
-                            'Return to the scanner to review more shared images.',
+                      itemCount: notices.length + captures.length,
+                      itemBuilder: (context, index) {
+                        if (index < notices.length) return Text(notices[index]);
+                        final capture = captures[index - notices.length];
+                        return ListTile(
+                          title: Text(
+                            capture.raw,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
                           ),
-                        if (snapshot.olderResultsInLibrary)
-                          const Text(
-                            'Older shared results are in the Library.',
+                          subtitle: Text(
+                            normalizeBarcodeFormat(capture.format),
                           ),
-                        if (captures.isEmpty)
-                          const Text('No codes found')
-                        else
-                          for (final capture in captures)
-                            ListTile(
-                              title: Text(
-                                capture.raw,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                              ),
-                              subtitle: Text(
-                                normalizeBarcodeFormat(capture.format),
-                              ),
-                              onTap: () => _flow.select(capture),
-                            ),
-                      ],
+                          onTap: () => _flow.select(capture),
+                        );
+                      },
                     ),
                   ),
                 ),

@@ -152,6 +152,59 @@ void main() {
     expect(model.snapshot.captures, [capture]);
   });
 
+  test('pauses dense Android previews without splitting images', () async {
+    final pending = {
+      'dense-image': androidTicket['path']!,
+      'later-image': androidTicket['path']!,
+    };
+    final acknowledged = <String>[];
+    final resumed = Completer<void>();
+    final raw = List.filled(4096, 'x').join();
+    final dense = [
+      for (var i = 0; i < 128; i++) Capture(raw: raw, format: 'qrCode'),
+    ];
+    var decodes = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'takeSharedImages') {
+        return [
+          for (final entry in pending.entries)
+            {'eventKey': entry.key, 'path': entry.value},
+        ];
+      }
+      expect(call.method, 'acknowledgeShare');
+      final key = call.arguments['eventKey'] as String;
+      acknowledged.add(key);
+      final removed = pending.remove(key) != null;
+      if (key == 'later-image' && removed) resumed.complete();
+      return removed;
+    });
+    final model = SharedImageFlowViewModel(
+      platform: TargetPlatform.android,
+      decodeImage: (_) async => decodes++ == 0 ? dense : [capture],
+      library: library,
+      hasAccess: () => allowed,
+      onImportFailure: importFailures.add,
+      onSaveFailure: () => saveFailures++,
+      channel: channel,
+    );
+    addTearDown(model.dispose);
+
+    await model.drain();
+    expect(model.snapshot.captures, dense);
+    expect(model.snapshot.previewFull, isTrue);
+    expect(acknowledged, ['dense-image']);
+    expect(pending.keys, ['later-image']);
+    await model.drain();
+    expect(decodes, 1);
+
+    model.clearResults();
+    await resumed.future.timeout(const Duration(seconds: 5));
+    expect(model.snapshot.captures, [capture]);
+    expect(model.snapshot.previewFull, isFalse);
+    expect(acknowledged, ['dense-image', 'later-image']);
+    expect(pending, isEmpty);
+  });
+
   test('keeps undelivered Android tickets staged after dispose', () async {
     final started = Completer<void>();
     final decoded = Completer<List<Capture>>();
