@@ -152,59 +152,56 @@ void main() {
     expect(model.snapshot.captures, [capture]);
   });
 
-  test(
-    'keeps undelivered Android tickets staged after dispose',
-    () async {
-      final started = Completer<void>();
-      final decoded = Completer<List<Capture>>();
-      final acknowledgements = <String>[];
-      final pending = {
-        'android-share': androidTicket,
-        'later-image': {...androidTicket, 'eventKey': 'later-image'},
-      };
-      var decodes = 0;
-      messenger.setMockMethodCallHandler(channel, (call) async {
-        if (call.method == 'takeSharedImages') {
-          return pending.values.toList();
-        }
-        expect(call.method, 'acknowledgeShare');
-        final key = call.arguments['eventKey'] as String;
-        acknowledgements.add(key);
-        return pending.remove(key) != null;
-      });
-      final model = SharedImageFlowViewModel(
-        platform: TargetPlatform.android,
-        decodeImage: (_) {
-          decodes++;
-          if (!started.isCompleted) started.complete();
-          return decoded.future;
-        },
-        library: library,
-        hasAccess: () => allowed,
-        onImportFailure: importFailures.add,
-        onSaveFailure: () => saveFailures++,
-        channel: channel,
-      );
-      final draining = model.drain();
-      await started.future;
-      model.dispose();
-      decoded.complete([capture]);
-      await draining;
+  test('keeps undelivered Android tickets staged after dispose', () async {
+    final started = Completer<void>();
+    final decoded = Completer<List<Capture>>();
+    final acknowledgements = <String>[];
+    final pending = {
+      'android-share': androidTicket,
+      'later-image': {...androidTicket, 'eventKey': 'later-image'},
+    };
+    var decodes = 0;
+    messenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'takeSharedImages') {
+        return pending.values.toList();
+      }
+      expect(call.method, 'acknowledgeShare');
+      final key = call.arguments['eventKey'] as String;
+      acknowledgements.add(key);
+      return pending.remove(key) != null;
+    });
+    final model = SharedImageFlowViewModel(
+      platform: TargetPlatform.android,
+      decodeImage: (_) {
+        decodes++;
+        if (!started.isCompleted) started.complete();
+        return decoded.future;
+      },
+      library: library,
+      hasAccess: () => allowed,
+      onImportFailure: importFailures.add,
+      onSaveFailure: () => saveFailures++,
+      channel: channel,
+    );
+    final draining = model.drain();
+    await started.future;
+    model.dispose();
+    decoded.complete([capture]);
+    await draining;
 
-      expect(decodes, 1);
-      expect(model.snapshot.captures, isNull);
-      expect(acknowledgements, isEmpty);
-      expect(pending.keys, ['android-share', 'later-image']);
-      expect(importFailures, isEmpty);
+    expect(decodes, 1);
+    expect(model.snapshot.captures, isNull);
+    expect(acknowledgements, isEmpty);
+    expect(pending.keys, ['android-share', 'later-image']);
+    expect(importFailures, isEmpty);
 
-      final replacement = create();
-      addTearDown(replacement.dispose);
-      await replacement.drain();
-      expect(replacement.snapshot.captures, [capture, capture]);
-      expect(acknowledgements, ['android-share', 'later-image']);
-      expect(pending, isEmpty);
-    },
-  );
+    final replacement = create();
+    addTearDown(replacement.dispose);
+    await replacement.drain();
+    expect(replacement.snapshot.captures, [capture, capture]);
+    expect(acknowledgements, ['android-share', 'later-image']);
+    expect(pending, isEmpty);
+  });
 
   test(
     'pauses iOS acknowledgement when access changes during persistence',
