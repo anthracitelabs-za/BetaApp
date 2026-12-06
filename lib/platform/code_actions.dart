@@ -46,7 +46,8 @@ class CodeActions {
       if (choiceFor(payload) != ActionChoice.wifi)
         return ActionStatus.unsupported;
       text = payload.display;
-      if (defaultTargetPlatform == TargetPlatform.iOS) {
+      if (defaultTargetPlatform == TargetPlatform.iOS ||
+          defaultTargetPlatform == TargetPlatform.android) {
         return _invoke('copyWifiName', {'ssid': text});
       }
     }
