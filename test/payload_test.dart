@@ -2,6 +2,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qrscanner/library/library_repository.dart';
 import 'package:qrscanner/main.dart';
 import 'package:qrscanner/platform/share_inbox.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
@@ -231,16 +232,23 @@ void main() {
     expect(tester.takeException(), isNull);
   });
 
-  testWidgets('previews saved iOS results without acknowledging them', (
+  testWidgets('previews saved iOS results after durable acknowledgement', (
     tester,
   ) async {
     debugDefaultTargetPlatformOverride = TargetPlatform.iOS;
     addTearDown(() => debugDefaultTargetPlatformOverride = null);
     const url = 'https://example.invalid/p%2Fa';
     final calls = <String>[];
+    final library = _PreviewRepository();
     final messenger = tester.binding.defaultBinaryMessenger;
     messenger.setMockMethodCallHandler(androidShareChannel, (call) async {
       calls.add(call.method);
+      if (call.method == 'acknowledgeShare') {
+        expect(library.committed, ['synthetic-result']);
+        expect(call.arguments['eventKey'], 'synthetic-result');
+        return true;
+      }
+      expect(call.method, 'takeSharedResults');
       return [
         {
           'eventKey': 'synthetic-result',
@@ -268,7 +276,9 @@ void main() {
     addTearDown(
       () => messenger.setMockMethodCallHandler(androidShareChannel, null),
     );
-    await tester.pumpWidget(ScannerApp(cameraBuilder: (_) => const Scaffold()));
+    await tester.pumpWidget(
+      ScannerApp(library: library, cameraBuilder: (_) => const Scaffold()),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.text(url));
     await tester.pumpAndSettle();
@@ -277,7 +287,21 @@ void main() {
     await tester.tap(find.text('Back to codes'));
     await tester.pumpAndSettle();
     expect(find.text('00012345'), findsOneWidget);
-    expect(calls, isNotEmpty);
-    expect(calls, everyElement('takeSharedResults'));
+    expect(calls, ['takeSharedResults', 'acknowledgeShare']);
   });
+}
+
+class _PreviewRepository extends LibraryRepository {
+  final committed = <String>[];
+
+  @override
+  Future<LibraryPreferences> readPreferences() async =>
+      const LibraryPreferences();
+
+  @override
+  Future<bool> recordIosEnvelope(IosSharedResult result) async {
+    if (committed.contains(result.eventKey)) return false;
+    committed.add(result.eventKey);
+    return true;
+  }
 }
