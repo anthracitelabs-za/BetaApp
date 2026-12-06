@@ -17,17 +17,18 @@ void main() {
     'eventKey': 'android-share',
     'path': File('shared.png').absolute.path,
   };
-  final iosEnvelope = {
-    'eventKey': 'ios-share',
+  Map<String, Object> iosEnvelope(String key, String raw, {String? extra}) => {
+    'eventKey': key,
     'captures': [
-      {
-        'raw': capture.raw,
-        'format': capture.format,
-        'left': 0.0,
-        'top': 0.0,
-        'right': 1.0,
-        'bottom': 1.0,
-      },
+      for (final code in [raw, if (extra != null) extra])
+        {
+          'raw': code,
+          'format': capture.format,
+          'left': 0.0,
+          'top': 0.0,
+          'right': 1.0,
+          'bottom': 1.0,
+        },
     ],
   };
   late bool allowed;
@@ -48,7 +49,7 @@ void main() {
         'takeSharedImages' => [androidTicket],
         'takeSharedResults' => [
           if (!calls.any((call) => call.method == 'acknowledgeShare'))
-            iosEnvelope,
+            iosEnvelope('ios-share', capture.raw),
         ],
         'acknowledgeShare' => true,
         _ => throw StateError('Unexpected share method'),
@@ -60,10 +61,11 @@ void main() {
 
   SharedImageFlowViewModel create({
     TargetPlatform platform = TargetPlatform.android,
+    LibraryRepository? receiptLibrary,
   }) => SharedImageFlowViewModel(
     platform: platform,
     decodeImage: (_) async => [capture],
-    library: library,
+    library: receiptLibrary ?? library,
     hasAccess: () => allowed,
     onImportFailure: importFailures.add,
     onSaveFailure: () => saveFailures++,
@@ -221,6 +223,59 @@ void main() {
     },
   );
 
+  test(
+    'bounds saved iOS previews while preserving selection and receipts',
+    () async {
+      final receipts = _RecordingReceiptLibrary();
+      final pending = {
+        for (var index = 0; index < 20; index++)
+          'ios-$index': iosEnvelope(
+            'ios-$index',
+            'code-$index',
+            extra: index == 1 ? 'second-code-in-envelope' : null,
+          ),
+      };
+      final acknowledgements = <String>[];
+      messenger.setMockMethodCallHandler(channel, (call) async {
+        if (call.method == 'takeSharedResults') return pending.values.toList();
+        expect(call.method, 'acknowledgeShare');
+        final key = call.arguments['eventKey'] as String;
+        expect(receipts.committed, contains(key));
+        acknowledgements.add(key);
+        return pending.remove(key) != null;
+      });
+      final model = create(
+        platform: TargetPlatform.iOS,
+        receiptLibrary: receipts,
+      );
+      addTearDown(model.dispose);
+      await model.drain();
+      expect(model.snapshot.olderResultsInLibrary, isFalse);
+      expect(model.snapshot.captures, hasLength(21));
+      final selected = model.snapshot.captures!.first;
+      model.select(selected);
+
+      pending['ios-20'] = iosEnvelope('ios-20', 'code-20');
+      pending['ios-21'] = iosEnvelope('ios-21', 'code-21');
+      await model.drain();
+      expect(model.snapshot.selected, same(selected));
+      expect(model.snapshot.captures!.map((capture) => capture.raw), [
+        'code-0',
+        for (var index = 3; index < 22; index++) 'code-$index',
+      ]);
+      expect(model.snapshot.saved, model.snapshot.captures!.toSet());
+      expect(model.snapshot.olderResultsInLibrary, isTrue);
+      expect(receipts.committed, hasLength(22));
+      expect(acknowledgements, hasLength(22));
+      expect(pending, isEmpty);
+
+      model.clearResults();
+      expect(model.snapshot.captures, isNull);
+      expect(model.snapshot.saved, isEmpty);
+      expect(model.snapshot.olderResultsInLibrary, isFalse);
+    },
+  );
+
   test('coalesces an in-flight save and publishes its completion', () async {
     final model = create();
     addTearDown(model.dispose);
@@ -255,6 +310,14 @@ void main() {
     expect(saveFailures, 0);
     expect(importFailures, isEmpty);
   });
+}
+
+class _RecordingReceiptLibrary extends LibraryRepository {
+  final committed = <String>{};
+
+  @override
+  Future<bool> recordIosEnvelope(IosSharedResult result) async =>
+      committed.add(result.eventKey);
 }
 
 class _FakeLibrary extends LibraryRepository {

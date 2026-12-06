@@ -547,6 +547,10 @@ class _SharedScannerHomeState extends State<_SharedScannerHome>
                           const Text(
                             'Return to the scanner to review more shared images.',
                           ),
+                        if (snapshot.olderResultsInLibrary)
+                          const Text(
+                            'Older shared results are in the Library.',
+                          ),
                         if (captures.isEmpty)
                           const Text('No codes found')
                         else

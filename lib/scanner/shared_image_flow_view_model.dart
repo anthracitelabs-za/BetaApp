@@ -16,6 +16,7 @@ class SharedImageFlowSnapshot {
     required this.saved,
     required this.saving,
     required this.previewFull,
+    required this.olderResultsInLibrary,
   });
 
   final bool allowed;
@@ -24,6 +25,7 @@ class SharedImageFlowSnapshot {
   final Set<Capture> saved;
   final Set<Capture> saving;
   final bool previewFull;
+  final bool olderResultsInLibrary;
 }
 
 class SharedImageFlowViewModel extends ChangeNotifier {
@@ -46,6 +48,7 @@ class SharedImageFlowViewModel extends ChangeNotifier {
       saved: const {},
       saving: const {},
       previewFull: false,
+      olderResultsInLibrary: false,
     );
     _drainInbox = platform == TargetPlatform.android
         ? ShareInbox(
@@ -79,6 +82,10 @@ class SharedImageFlowViewModel extends ChangeNotifier {
   final _saving = <Capture>{};
   // One preview session can display as many images as the native inbox holds.
   static const _previewImageLimit = 20;
+  // iOS stores up to 20 saved envelopes in its native inbox.
+  static const _iosPreviewLimit = 20;
+  final _iosPreviews = <List<Capture>>[];
+  bool _olderResultsInLibrary = false;
   int _previewedImages = 0;
   List<Capture>? _captures;
   Capture? _selected;
@@ -126,6 +133,8 @@ class SharedImageFlowViewModel extends ChangeNotifier {
     _captures = null;
     _selected = null;
     _saved.clear();
+    _iosPreviews.clear();
+    _olderResultsInLibrary = false;
     _publish();
     if (resumeInbox) unawaited(drain());
   }
@@ -161,8 +170,20 @@ class SharedImageFlowViewModel extends ChangeNotifier {
   Future<void> _recordIosReceipt(IosSharedResult result) async {
     final added = await _library.recordIosEnvelope(result);
     if (!added || _disposed || !_hasAccess()) return;
-    _saved.addAll(result.captures);
-    _appendCaptures(result.captures);
+    _iosPreviews.add(result.captures);
+    if (_iosPreviews.length > _iosPreviewLimit) {
+      final oldest = _iosPreviews.indexWhere(
+        (captures) => !captures.contains(_selected),
+      );
+      _iosPreviews.removeAt(oldest);
+      _olderResultsInLibrary = true;
+    }
+    final captures = [for (final preview in _iosPreviews) ...preview];
+    _captures = captures;
+    _saved
+      ..clear()
+      ..addAll(captures);
+    _publish();
   }
 
   void _appendCaptures(List<Capture> captures) {
@@ -188,6 +209,7 @@ class SharedImageFlowViewModel extends ChangeNotifier {
       saved: Set<Capture>.unmodifiable(_saved),
       saving: Set<Capture>.unmodifiable(_saving),
       previewFull: _previewFull,
+      olderResultsInLibrary: _olderResultsInLibrary,
     );
     notifyListeners();
   }
