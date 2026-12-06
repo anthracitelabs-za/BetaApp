@@ -130,10 +130,13 @@ void main() {
   test('prunes only abandoned gallery staging', () async {
     final now = DateTime.now();
     final stale = now.subtract(const Duration(hours: 25));
-    Future<File> stagedFile(String folder, String name, DateTime modified) async {
-      final directory = await Directory(
-        path.join(staging.path, folder),
-      ).create();
+    Future<File> stagedFile(
+      String folder,
+      String name,
+      DateTime modified,
+    ) async {
+      final directory = Directory(path.join(staging.path, folder));
+      await directory.create();
       final file = File(path.join(directory.path, name));
       await file.writeAsBytes(base64Decode(_png));
       await file.setLastModified(modified);

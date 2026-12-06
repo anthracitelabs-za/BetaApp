@@ -128,8 +128,8 @@ class GalleryDecoder {
           }
         } else if (contents.length == 1 && contents.single is File) {
           final file = contents.single as File;
-          if (const {'selected.png', 'selected.jpg', 'selected.heic'}
-                  .contains(path.basename(file.path)) &&
+          const knownNames = {'selected.png', 'selected.jpg', 'selected.heic'};
+          if (knownNames.contains(path.basename(file.path)) &&
               (await file.lastModified()).isBefore(cutoff)) {
             await file.delete();
             await entry.delete();
