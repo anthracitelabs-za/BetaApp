@@ -1,3 +1,4 @@
+import Dispatch
 import Foundation
 
 struct SharedCode: Codable, Hashable {
@@ -62,17 +63,58 @@ struct SharedCode: Codable, Hashable {
     }
 }
 
-#if !canImport(UIKit) || SCAN_SHARE_EXTENSION
-import ImageIO
-import UniformTypeIdentifiers
-import Vision
-
 enum SharedDecodeError: Error {
     case unsupportedImage
     case imageTooLarge
     case imageTooManyPixels
     case decodeFailed
+    case providerTimeout
 }
+
+// The file callback and its deadline race to own the continuation.
+private final class SharedProviderCompletion: @unchecked Sendable {
+    private let lock = NSLock()
+    private var claimed = false
+
+    func claim() -> Bool {
+        lock.lock()
+        defer { lock.unlock() }
+        guard !claimed else { return false }
+        claimed = true
+        return true
+    }
+}
+
+@MainActor
+func loadSharedImage(
+    timeout: DispatchTimeInterval = .seconds(15),
+    load: (@escaping @Sendable (URL?) -> Void) -> Progress,
+    decode: @escaping @Sendable (URL) throws -> [SharedCode]
+) async throws -> [SharedCode] {
+    let deadline = DispatchTime.now() + timeout
+    return try await withCheckedThrowingContinuation { continuation in
+        let completion = SharedProviderCompletion()
+        let progress = load { url in
+            guard DispatchTime.now() < deadline, completion.claim() else { return }
+            guard let url else {
+                continuation.resume(throwing: SharedDecodeError.unsupportedImage)
+                return
+            }
+            // The provider removes its temporary copy when this callback returns.
+            continuation.resume(with: Result { try decode(url) })
+        }
+        DispatchQueue.global(qos: .utility).asyncAfter(deadline: deadline) {
+            guard completion.claim() else { return }
+            continuation.resume(throwing: SharedDecodeError.providerTimeout)
+            progress.cancel()
+        }
+    }
+}
+
+#if !canImport(UIKit) || SCAN_SHARE_EXTENSION
+import ImageIO
+import UniformTypeIdentifiers
+import Vision
 
 func decodeSharedImage(_ url: URL) throws -> [SharedCode] {
     guard url.isFileURL,
@@ -345,6 +387,11 @@ final class ShareViewController: UIViewController {
                 guard !Task.isCancelled else { return }
                 do {
                     codes.append(contentsOf: try await Self.scan(provider))
+                } catch SharedDecodeError.providerTimeout {
+                    failure = .providerTimeout
+                    skipped += 1
+                    // A provider can ignore cancellation. Do not start another load.
+                    break
                 } catch {
                     failure = error as? SharedDecodeError ?? .decodeFailed
                     skipped += 1
@@ -362,16 +409,13 @@ final class ShareViewController: UIViewController {
             return supported.contains { type.conforms(to: $0) }
         } ?? UTType.image.identifier
 
-        return try await withCheckedThrowingContinuation { continuation in
-            _ = provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, _ in
-                // The provider removes its temporary copy when this callback returns.
-                guard let url else {
-                    continuation.resume(throwing: SharedDecodeError.unsupportedImage)
-                    return
-                }
-                continuation.resume(with: Result { try autoreleasepool { try decodeSharedImage(url) } })
+        return try await loadSharedImage(load: { complete in
+            provider.loadFileRepresentation(forTypeIdentifier: identifier) { url, _ in
+                complete(url)
             }
-        }
+        }, decode: { url in
+            try autoreleasepool { try decodeSharedImage(url) }
+        })
     }
 
     private func configureView() {
@@ -438,13 +482,17 @@ final class ShareViewController: UIViewController {
             case .imageTooLarge: status.text = "Share images no larger than 10 MiB."
             case .imageTooManyPixels: status.text = "Share images no larger than 25 megapixels."
             case .decodeFailed: status.text = "Could not scan the shared images."
+            case .providerTimeout: status.text = "The image provider did not respond. Share the image again."
             case nil: status.text = "No codes found."
             }
             return
         }
         let savable = codes.filter(\.canSave)
+        let importMessage = failure == .providerTimeout
+            ? "The image provider did not respond. Share any remaining images again."
+            : skipped > 0 ? "Some images could not be scanned." : nil
         status.text = [
-            skipped > 0 ? "Some images could not be scanned." : nil,
+            importMessage,
             savable.count < codes.count ? "Wi-Fi network names can be copied. Wi-Fi codes are excluded from saved results." : nil,
         ].compactMap { $0 }.joined(separator: "\n")
         status.isHidden = status.text?.isEmpty == true

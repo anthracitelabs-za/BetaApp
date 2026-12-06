@@ -1,7 +1,11 @@
+import Dispatch
 import Foundation
 
 private enum FixtureError: Error {
     case wrongClipboardPolicy
+    case wrongProviderResult
+    case providerDidNotTimeOut
+    case providerWasNotCancelled
 }
 
 private func verifyClipboardPolicy() throws {
@@ -31,9 +35,44 @@ private func verifyClipboardPolicy() throws {
     }
 }
 
+@MainActor
+private func verifyProviderDeadline() async throws {
+    let url = URL(fileURLWithPath: "/fixture.png")
+    let expected = SharedCode(raw: "00012345", format: "qrCode", left: 0, top: 0, right: 1, bottom: 1)
+    let captures = try await loadSharedImage(load: { complete in
+        complete(url)
+        complete(nil)
+        return Progress(totalUnitCount: 1)
+    }, decode: { file in
+        guard file == url else { throw FixtureError.wrongProviderResult }
+        return [expected]
+    })
+    guard captures == [expected] else { throw FixtureError.wrongProviderResult }
+
+    let cancelled = DispatchSemaphore(value: 0)
+    do {
+        _ = try await loadSharedImage(timeout: .milliseconds(20), load: { complete in
+            let progress = Progress(totalUnitCount: 1)
+            progress.cancellationHandler = {
+                complete(url)
+                cancelled.signal()
+            }
+            return progress
+        }, decode: { _ in
+            preconditionFailure("A timed-out provider reached the decoder")
+        })
+        throw FixtureError.providerDidNotTimeOut
+    } catch SharedDecodeError.providerTimeout {
+        guard cancelled.wait(timeout: .now() + .seconds(5)) == .success else {
+            throw FixtureError.providerWasNotCancelled
+        }
+    }
+}
+
 @main
-struct ShareClipboardFixture {
-    static func main() throws {
+struct ShareFixture {
+    static func main() async throws {
         try verifyClipboardPolicy()
+        try await verifyProviderDeadline()
     }
 }
