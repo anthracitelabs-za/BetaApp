@@ -78,6 +78,7 @@ android {
 
     buildTypes {
         release {
+            isMinifyEnabled = true
             signingConfig = signingConfigs.findByName("storeRelease")
         }
     }
