@@ -1415,7 +1415,6 @@ flutter test test/store_metadata_test.dart
 pwsh -NoProfile -File tool/verify.ps1 -Check Core
 pwsh -NoProfile -File tool/verify.ps1 -Check Android
 pwsh -NoProfile -File tool/verify.ps1 -Check iOS
-pwsh -NoProfile -File tool/verify.ps1 -Check Checkpoints
 git diff --check
 ```
 
@@ -1530,7 +1529,6 @@ flutter test test/store_metadata_test.dart
 pwsh -NoProfile -File tool/verify.ps1 -Check Core
 pwsh -NoProfile -File tool/verify.ps1 -Check Android
 pwsh -NoProfile -File tool/verify.ps1 -Check iOS
-pwsh -NoProfile -File tool/verify.ps1 -Check Checkpoints
 git diff --check
 dart format --output=none --set-exit-if-changed lib test
 flutter analyze --fatal-infos --fatal-warnings
@@ -1603,7 +1601,6 @@ Run from the target root. Core installs with the lockfile, checks format, analyz
 pwsh -NoProfile -File tool/verify.ps1 -Check Core
 pwsh -NoProfile -File tool/verify.ps1 -Check Android
 pwsh -NoProfile -File tool/verify.ps1 -Check iOS
-pwsh -NoProfile -File tool/verify.ps1 -Check Checkpoints
 git diff --check
 ```
 

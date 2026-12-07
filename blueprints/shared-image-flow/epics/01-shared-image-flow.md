@@ -248,7 +248,7 @@ A mock with a relative staged path fails validation before it reaches the fake d
 
 ## Before moving on
 
-Confirm the three local statuses and tag ancestry using `pwsh -NoProfile -File blueprints/shared-image-flow/workspace/tool/verify-shared-image-checkpoints.ps1`. Confirm the existing Core and both platform gates on the final candidate.
+Checkpoint-only verification has been retired; confirm the applicable Core and platform gates on the final candidate according to the current CI/CD policy.
 
 ## Precedence
 

@@ -302,7 +302,6 @@ flutter test test/shared_image_flow_test.dart test/shared_image_flow_view_model_
 pwsh -NoProfile -File tool/verify.ps1 -Check Core
 pwsh -NoProfile -File tool/verify.ps1 -Check Android
 pwsh -NoProfile -File tool/verify.ps1 -Check iOS
-pwsh -NoProfile -File blueprints/shared-image-flow/workspace/tool/verify-shared-image-checkpoints.ps1
 git diff --check
 ```
 
@@ -324,7 +323,6 @@ Apply the root `AGENTS.md` constraints to the literal scoped files in each task,
 | `.gitignore` | Checkout selects tracked bundles and ignores local tracker state. | The allowlist makes this bundle visible to Git. The tracker stays ignored. |
 | `tool/bootstrap.ps1`, `tool/install-flutter.ps1`, `tool/start-emulator.ps1`, `tool/verify.ps1`, `.github/workflows/verify.yml` | Baseline snapshots supplied in `workspace/`. The real commands use the tracked root files and the original bundle, including its canonical bootstrap/Swift fixture. The existing workflow is the source for native SDK and simulator settings. | Core formats explicit root paths `lib/`, `test/` and `integration_test/`. Scripts use named files and tools. GitHub Actions discovers root workflow files. |
 | `tool/ci-maven-central.init.gradle`, `tool/ios-share-fixture.swift`, `integration_test/scanner_flow_driver.dart` | Existing checkout prerequisites for hosted Android dependency resolution, iOS native fixture compilation, and Android integration test recovery. The original bundle's Swift fixture and bootstrap also remain required. | The workflow and verifier reference explicit checkout paths for these files. |
-| `workspace/tool/verify-shared-image-checkpoints.ps1` | New final-gate script stays within this bundle. It compares the ignored tracker against `tasks.json`, inspects reachable tag commits, and requires the task allowlists. | Reads two exact task paths and local Git metadata. |
 | Fixtures | Synthetic captures in the Step 1 and 2 tests. Existing DB and native fixtures stay in their tracked locations. | Test runners and the native compiler use explicit fixture locations. |
 
 #### Resolution convention matrix
@@ -333,7 +331,7 @@ Apply the root `AGENTS.md` constraints to the literal scoped files in each task,
 |---|---|---|
 | App compilation and analysis | `package:qrscanner/...` resolves to `lib/`. Flutter, SDK imports, and package dependencies resolve from the same generated package config. | Root `pubspec.yaml`, pinned SDK, `.dart_tool/package_config.json` |
 | Host and native test entry points | Resolve the same Dart package imports as the app. Explicit Flutter test targets are under `test/`. The device target stays under `integration_test/`. | Root `dart_test.yaml` and `tool/verify.ps1` |
-| Bootstrap, shell gates, and tracker | Relative paths resolve from BetaApp root except the existing bootstrap's script-relative delegation. The checkpoint gate reads the canonical and ignored progress copies. | §10, §19.3, and §20.1 |
+| Bootstrap, shell gates, and tracker | Relative paths resolve from BetaApp root except the existing bootstrap's script-relative delegation. Task graphs are retained as historical reference records. | §10, §19.3, and §20.1 |
 
 #### Cross-artifact value reconciliation
 
@@ -341,21 +339,21 @@ Apply the root `AGENTS.md` constraints to the literal scoped files in each task,
 |---|---|---|---|
 | Historical Flutter `3.50.1`, Dart `3.14.0` | Original baseline; current root installer and `AGENTS.md` now specify 3.50.2 / 3.14.2 | Historical §2, §11 and epic Stack | Historical only; not a current toolchain check |
 | `material_ui 1.12.0`, `mobile_scanner 7.5.0`, `sqflite 2.4.6`, `sqflite_common_ffi 2.4.7` | Tracked lockfile | §2, §11 and workspace lockfile snapshot | Yes |
-| `E1-T1`, `E1-T2`, `E1-T3` with `step-01-shared-image-characterization`, `step-02-shared-image-view-model`, `step-03-shared-image-view-wiring` | Canonical `tasks.json` | §9 step map and task blocks, epic task blocks, scoped file/verify/acceptance arrays, final checkpoint verifier | Yes |
-| `blueprints/shared-image-flow/tasks.json`, `.architect/shared-image-flow/tasks.json` | Canonical task graph and verifier | §19.6 initialization, workspace instructions and final checkpoint verifier | Yes |
+| `E1-T1`, `E1-T2`, `E1-T3` with `step-01-shared-image-characterization`, `step-02-shared-image-view-model`, `step-03-shared-image-view-wiring` | Canonical `tasks.json` | §9 step map and task blocks, epic task blocks, scoped file/verify/acceptance arrays | Yes |
+| `blueprints/shared-image-flow/tasks.json`, `.architect/shared-image-flow/tasks.json` | Canonical task graph | §19.6 initialization and workspace instructions | Yes |
 | `test/shared_image_flow_test.dart`, `test/shared_image_flow_view_model_test.dart`, `integration_test/scanner_flow_test.dart` | §9 write scope and current device gate | §3, §9, §13, §19.3, epic task blocks and root device verifier | Yes |
 | `qrscanner-ci`, `emulator-5554`, Android API `36`, Xcode `26.5` | Root startup script, verifier and workflow | §10 and workspace snapshots | Yes |
 
 No verify command reads a golden file or pre-authored byte fixture. Synthetic capture strings are semantic assertions in the tests.
 
-If a verify config is missing, review the corresponding snapshot before using this non-clobbering restore. The bootstrap does not need it on a complete checkout. Preserve root `AGENTS.md` using the merge instructions above. The checkpoint verifier runs at its bundle path.
+If a verify config is missing, review the corresponding snapshot before using this non-clobbering restore. The bootstrap does not need it on a complete checkout. Preserve root `AGENTS.md` using the merge instructions above.
 
 ```powershell
 $workspace = (Resolve-Path -LiteralPath 'blueprints/shared-image-flow/workspace').Path
 $root = (Get-Location).Path
 foreach ($file in (Get-ChildItem -LiteralPath $workspace -File -Recurse -Force)) {
     $relative = [IO.Path]::GetRelativePath($workspace, $file.FullName).Replace('\', '/')
-    if ($relative -in @('AGENTS.md', 'tool/verify-shared-image-checkpoints.ps1')) { continue }
+    if ($relative -in @('AGENTS.md')) { continue }
     $destination = Join-Path $root $relative
     if (-not (Test-Path -LiteralPath $destination)) {
         [void][IO.Directory]::CreateDirectory([IO.Path]::GetDirectoryName($destination))
@@ -390,7 +388,6 @@ pwsh -NoProfile -File tool/bootstrap.ps1
 pwsh -NoProfile -File tool/verify.ps1 -Check Core
 pwsh -NoProfile -File tool/verify.ps1 -Check Android
 pwsh -NoProfile -File tool/verify.ps1 -Check iOS
-pwsh -NoProfile -File blueprints/shared-image-flow/workspace/tool/verify-shared-image-checkpoints.ps1
 git diff --check
 ```
 

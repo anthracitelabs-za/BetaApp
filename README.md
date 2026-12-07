@@ -73,7 +73,7 @@ Dart files use snake_case, typed outcomes, injected ports and matching *_test.da
 
 [CI/CD and release evidence](docs/ci-cd.md) is authoritative: three CI jobs, no hosted virtual-device runs, exact-revision evidence and owner-reviewed physical-device release checks. [Remediation closeout](docs/remediation-closeout.md) includes historical evidence and the physical-device checklist. Historical blueprint commands and checkpoint tags are preserved for traceability; do not rebootstrap the application or recreate retired root workflows from those snapshots.
 
-The root checkpoint verifier requires the original completed local Architect progress and reachable tags. Its tracked-file check reflects consolidated CI; it does not certify current release readiness. AndroidBoot/AndroidFlow/Android use the designated local emulator. iOS/IosFlow require macOS and the appropriate simulator; on non-macOS, IosHost/IosShare only accept a successful consolidated main push run matching the exact local tree through QRSCANNER_IOS_RUN_ID. A feature-branch run cannot satisfy that fallback. Physical-device checks remain separate.
+Checkpoint-only verification has been retired. The historical task graphs are reference records; current verification does not require local Architect progress or checkpoint tags. AndroidBoot/AndroidFlow/Android use the designated local emulator. iOS/IosFlow require macOS and the appropriate simulator; on non-macOS, IosHost/IosShare only accept a successful consolidated main push run matching the exact local tree through QRSCANNER_IOS_RUN_ID. A feature-branch run cannot satisfy that fallback. Physical-device checks remain separate.
 
 ## Agent tooling
 

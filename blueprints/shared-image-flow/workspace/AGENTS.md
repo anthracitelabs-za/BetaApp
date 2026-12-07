@@ -64,7 +64,6 @@ flutter test test/store_metadata_test.dart
 pwsh -NoProfile -File tool/verify.ps1 -Check Core
 pwsh -NoProfile -File tool/verify.ps1 -Check Android
 pwsh -NoProfile -File tool/verify.ps1 -Check iOS
-pwsh -NoProfile -File tool/verify.ps1 -Check Checkpoints
 git diff --check
 ```
 
@@ -148,7 +147,7 @@ For native paths inspect platform config and permissions before changing Android
 
 Build from BetaApp root on a scoped branch from baseline `bc5e738ff41f24de7fedf9c37e488beac6a65b03`. Read `blueprints/shared-image-flow/blueprint.md` and the task's epic. Use the non-clobbering initialization in §19.6 and resume with `$architect-next .architect/shared-image-flow`. Keep `.architect/flutter-qr-scanner` and the original bundle unchanged. The current root instructions above remain in force.
 
-The change covers shared-image view-model extraction, wiring and parity tests, plus a baseline formatting-only correction in `lib/billing/entitlement.dart` for the existing Core gate. Maintain the same Android/iOS inbox protocol, SQLite schema, native layers, entitlement behavior, UI and lockfile. Keep all task evidence at its scope. Final checkpoint audit for this bundle uses the command below. The original checkpoint verifier continues to serve the original bundle.
+The change covers shared-image view-model extraction, wiring and parity tests, plus a baseline formatting-only correction in `lib/billing/entitlement.dart` for the existing Core gate. Maintain the same Android/iOS inbox protocol, SQLite schema, native layers, entitlement behavior, UI and lockfile. Keep all task evidence at its scope. Checkpoint-only verification has been retired; use the relevant current application verification gates.
 
 ```powershell
 dart format lib/billing/entitlement.dart
@@ -161,6 +160,5 @@ flutter test test/shared_image_flow_test.dart test/shared_image_flow_view_model_
 pwsh -NoProfile -File tool/verify.ps1 -Check Core
 pwsh -NoProfile -File tool/verify.ps1 -Check Android
 pwsh -NoProfile -File tool/verify.ps1 -Check iOS
-pwsh -NoProfile -File blueprints/shared-image-flow/workspace/tool/verify-shared-image-checkpoints.ps1
 git diff --check
 ```

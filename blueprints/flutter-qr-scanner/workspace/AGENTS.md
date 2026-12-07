@@ -45,7 +45,6 @@ flutter test test/store_metadata_test.dart
 pwsh -NoProfile -File tool/verify.ps1 -Check Core
 pwsh -NoProfile -File tool/verify.ps1 -Check Android
 pwsh -NoProfile -File tool/verify.ps1 -Check iOS
-pwsh -NoProfile -File tool/verify.ps1 -Check Checkpoints
 git diff --check
 ```
 
