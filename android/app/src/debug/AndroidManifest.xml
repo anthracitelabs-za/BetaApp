@@ -5,5 +5,11 @@
          to allow setting breakpoints, to provide hot reload, etc.
     -->
     <uses-permission android:name="android.permission.INTERNET"/>
-    <application android:label="BetaApp Dev" tools:replace="android:label"/>
+    <application
+        android:label="BetaApp Dev"
+        android:allowBackup="false"
+        android:usesCleartextTraffic="false"
+        android:fullBackupContent="@xml/scanner_backup_rules"
+        android:dataExtractionRules="@xml/scanner_data_extraction_rules"
+        tools:replace="android:label"/>
 </manifest>

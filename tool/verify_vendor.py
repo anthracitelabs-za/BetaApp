@@ -3,6 +3,7 @@ import hashlib
 import io
 import json
 from pathlib import Path
+import subprocess
 import tarfile
 import urllib.request
 
@@ -15,7 +16,11 @@ def require(condition, message):
 
 
 def blob_id(data):
-    return "sha1:" + hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+    # Git object identifiers are provenance labels, not the security digest.
+    # The published archive is independently pinned by SHA-256 below.
+    oid = subprocess.check_output(["git", "hash-object", "--stdin"],
+                                  input=data, cwd=ROOT.parents[1]).decode("ascii").strip()
+    return "sha1:" + oid
 
 
 def main():
@@ -38,7 +43,6 @@ def main():
     actual = {p.relative_to(ROOT).as_posix() for p in ROOT.rglob("*") if p.is_file() and not any(part in {".dart_tool", "build", ".gradle"} for part in p.relative_to(ROOT).parts)}
     require(original.keys() | local_only <= actual, "Vendor file missing")
     # Check tracked source inventory; generated plugin files are not part of the fork.
-    import subprocess
     tracked = subprocess.check_output(["git", "ls-files", "-z", "--", str(ROOT)], cwd=ROOT.parents[1]).decode().split("\0")
     tracked_paths = {Path(p).relative_to("third_party/image_picker_android").as_posix() for p in tracked if p}
     require(tracked_paths == original.keys() | local_only, "Unexpected tracked vendor files")
@@ -49,7 +53,7 @@ def main():
             source = tar.extractfile(members[path]).read()
             require(blob_id(source) == expected, f"Upstream Git blob mismatch: {path}")
             if path not in patched:
-                require(blob_id((ROOT / path).read_bytes()) == expected, f"Unexpected local modification: {path}")
+                require((ROOT / path).read_bytes() == source, f"Unexpected local modification: {path}")
     print(f"Verified picker {version}: {len(original)} upstream files and {len(patched)} allowed patches")
 
 

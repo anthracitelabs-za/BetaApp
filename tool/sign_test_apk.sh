@@ -5,7 +5,7 @@ APK=${1:?Usage: sign_test_apk.sh APK [OUTPUT_APK]}
 OUTPUT_APK=${2:-$APK}
 TEST_KEYSTORE_B64=${TEST_KEYSTORE_B64:-}
 TEST_KEY_PASSWORD=${TEST_KEY_PASSWORD:-}
-test -f "$APK"
+[[ -f "$APK" ]]
 sdk_root=$(sed -n 's/^sdk\.dir=//p' android/local.properties | head -n 1)
 sdk_root=${sdk_root:-${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}}
 tools="$sdk_root/build-tools/36.0.0"
@@ -17,8 +17,8 @@ if [[ ! -x "$tools/apksigner" || ! -x "$tools/zipalign" ]]; then
   [[ -n "$sdkmanager" && -x "$sdkmanager" ]]
   "$sdkmanager" --sdk_root="$sdk_root" "build-tools;36.0.0"
 fi
-test -x "$tools/apksigner"
-test -x "$tools/zipalign"
+[[ -x "$tools/apksigner" ]]
+[[ -x "$tools/zipalign" ]]
 
 # This public CI artifact is for sideload testing only.
 # Never use production signing credentials in this workflow.

@@ -100,6 +100,7 @@ runs:
         contents=$(unzip -Z1 "$apk")
         abis=$(printf '%s\n' "$contents" | awk -F/ '$1 == "lib" && $3 ~ /\.so$/ {print $2}' | sort -u)
         test "$abis" = arm64-v8a
+        python3 tool/verify_android_backup.py --apk "$apk"
         git diff --exit-code -- android/gradle/verification-metadata.xml third_party/image_picker_android/android/gradle.lockfile
     - name: Upload developer device testing APK
       uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9

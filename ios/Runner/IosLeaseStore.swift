@@ -34,6 +34,11 @@ enum IosLeaseStore {
   private enum Invalid: Error { case lease, keychain, protectedDataUnavailable }
   private static let files = FileManager.default
   private static let limit = 4096
+  // This device-bound lease contains only bounded store/time metadata, not
+  // account credentials. Automatic foreground entitlement refresh and offline
+  // access must not prompt for biometrics. The OS requires the device to be
+  // unlocked; the lease is not synchronizable and is validated against the
+  // protected local snapshot before use.
   private static let query: [String: Any] = [
     kSecClass as String: kSecClassGenericPassword,
     kSecAttrService as String: "dev.scanner.qrscanner.lease",
