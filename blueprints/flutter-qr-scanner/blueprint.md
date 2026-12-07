@@ -1,5 +1,7 @@
 # Flutter QR Scanner — Blueprint
 
+> **Current-checkout note:** This is a historical blueprint/reference snapshot. For BetaApp's active toolchain, verification and release policy, use the repository-root `AGENTS.md`, `README.md` and `docs/ci-cd.md`. The current app pins Flutter 3.50.2 / Dart 3.14.2 and uses consolidated `ci.yml` (no hosted virtual-device runs); older pins, workflow names and checkpoint commands below describe the historical bundle, not current CI. Preserve historical task/tag evidence; do not restore retired root workflows from this snapshot.
+
 **Date** 2026-12-03 · **Runtime shape** Mobile app · **Status** Architecture approved · **Format** Codex-native Architect bundle
 Versions last verified: 2026-12-06
 

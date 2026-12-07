@@ -235,7 +235,7 @@ switch ($Check) {
             'pubspec.yaml', 'pubspec.lock', 'tool/bootstrap.ps1', 'tool/verify.ps1',
             'android/gradle/wrapper/gradle-wrapper.properties',
             'ios/Runner/Runner.entitlements', 'ios/ScanShare/ScanShare.entitlements',
-            '.github/workflows/ios-native.yml', '.github/workflows/verify.yml', '.github/workflows/release.yml'
+            '.github/workflows/ci.yml', '.github/workflows/security.yml', '.github/workflows/release.yml'
         )
         foreach ($path in $criticalPaths) {
             Invoke-Checked git @('ls-files', '--error-unmatch', '--', $path)

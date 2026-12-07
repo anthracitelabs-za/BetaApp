@@ -1,5 +1,7 @@
 # Flutter QR Scanner
 
+> **Current-checkout note:** This is a historical blueprint/reference snapshot. For BetaApp's active toolchain, verification and release policy, use the repository-root `AGENTS.md`, `README.md` and `docs/ci-cd.md`. The current app pins Flutter 3.50.2 / Dart 3.14.2 and uses consolidated `ci.yml` (no hosted virtual-device runs); older pins, workflow names and checkpoint commands below describe the historical bundle, not current CI. Preserve historical task/tag evidence; do not restore retired root workflows from this snapshot.
+
 Build a private, camera-first QR and barcode scanner for iOS and Android with offline decoding, local records and store-managed subscriptions.
 
 ## Resuming in a new chat
@@ -17,7 +19,7 @@ Use the skills and MCP tools exposed in the current chat. `codex mcp list` shows
 | Blueprint design, review, and continuation | `architect`, `architect-brownfield`, `architect-audit`, `architect-next`, `architect-quick`, and `architect-refresh` |
 | Flutter UI and verification | Dart and Flutter skills for widget tests, integration tests, static analysis, responsive layouts, and runtime debugging. Follow the repository's hot reload rule below. |
 | Running Flutter apps | `dart-mcp-server` for app discovery, hot reload, and debugging when exposed. Use the pinned `dart` and `flutter` commands for repository verification. On the Nowa workstation, the SDKs are in `AppData/Local/Nowa/sdks` under the Windows user profile. |
-| Google and Flutter documentation | Repo skill [retrieving-developer-knowledge](.agents/skills/retrieving-developer-knowledge/SKILL.md) and the `google-developer-knowledge` server. Use official docs or the pinned SDK source when the server is unavailable. |
+| Google and Flutter documentation | The external `retrieving-developer-knowledge` skill and `google-developer-knowledge` server only if installed/exposed. The lockfile does not establish installation. Otherwise use official docs or the pinned SDK source. |
 | Implementation and review | Agent skills for incremental implementation, test-driven development, debugging, code review, Git workflow, and CI/CD |
 | Research and other connected work | Exa or web search for research, Context7 for library docs, and GitHub for repository work. ChatGPT Space, Google Drive, Gmail, Composio, Canva, Sites, desktop and browser controls, and document tools may also be available depending on the chat. |
 
@@ -128,7 +130,7 @@ Local tests use fake store, clock and capture ports. The actual package install 
 
 ## Rules
 
-When editing a Dart file under `lib/`, read and follow `.agent/rules/flutter-hot-reload.md` for hot reload and hot restart.
+When editing a Dart file under `lib/`, follow `.agent/rules/flutter-hot-reload.md` if present; otherwise use the pinned Flutter CLI.
 
 For native paths inspect platform config and permissions before changing Android or iOS adapters. For `lib/billing/` and native entitlement handling, use the existing store adapter, refresh logic and expiry contract. For `lib/data/`, `lib/library/`, `lib/batch/` and `lib/exchange/`, maintain the SQL transaction, credential filtering, export and import boundaries. For workflows and `tool/`, preserve clean checkout behavior and approval gates.
 

@@ -1,5 +1,7 @@
 # Remediation closeout (pre-Step 9)
 
+> **Historical evidence:** This closeout records earlier remediation and CI topology. For current required checks and release gates see [CI/CD](ci-cd.md). The physical-device verification checklist below remains applicable; retired workflow/check names are retained as historical evidence, not active requirements.
+
 ## Scope and evidence
 
 This branch is based on the remediation merges through PR #16
