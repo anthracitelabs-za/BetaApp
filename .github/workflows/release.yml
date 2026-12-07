@@ -7,13 +7,36 @@ on:
         description: Full SHA of the verified candidate
         required: true
         type: string
+      review_evidence:
+        description: 'Link to exact-SHA device results and reviewed security/advisory findings'
+        required: true
+        type: string
 
 permissions:
   contents: read
 
 jobs:
-  sign:
+  evidence:
     if: ${{ github.event.repository.private == true }}
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - name: Verify public CI and security runs for the exact candidate
+        shell: bash
+        env:
+          VERIFIED_SHA: ${{ inputs.verified_commit }}
+          REVIEW_EVIDENCE: ${{ inputs.review_evidence }}
+        run: |
+          set -euo pipefail
+          [[ "$VERIFIED_SHA" =~ ^[0-9a-f]{40}$ && "$VERIFIED_SHA" == "$GITHUB_SHA" ]]
+          [[ "$REVIEW_EVIDENCE" =~ ^https://[^[:space:]]+$ ]]
+          for workflow in ci.yml security.yml; do
+            curl -fsS --max-time 30 "https://api.github.com/repos/anthracitelabs-za/BetaApp/actions/workflows/$workflow/runs?head_sha=$VERIFIED_SHA&status=success&per_page=100" | jq -e --arg sha "$VERIFIED_SHA" '.workflow_runs | any(.head_sha == $sha and .head_branch == "main" and .conclusion == "success" and (.event == "push" or .event == "schedule" or .event == "workflow_dispatch"))' >/dev/null
+          done
+          printf 'Review evidence (owner must verify content): %s\n' "$REVIEW_EVIDENCE" >> "$GITHUB_STEP_SUMMARY"
+  sign:
+    needs: evidence
+    if: ${{ github.event.repository.private == true && needs.evidence.result == 'success' }}
     environment: store-release
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 50
@@ -67,7 +90,9 @@ jobs:
       - name: Install pinned Flutter
         run: pwsh -NoProfile -File tool/install-flutter.ps1
       - name: Restore locked dependencies
-        run: pwsh -NoProfile -File tool/bootstrap.ps1
+        run: |
+          flutter pub get --enforce-lockfile
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Install Android SDK components
         if: matrix.platform == 'Android'
         run: |
