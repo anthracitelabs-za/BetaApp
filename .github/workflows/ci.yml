@@ -78,7 +78,8 @@ jobs:
       - name: Report Swift package cache
         env:
           SWIFT_CACHE_HIT: ${{ steps.swift-cache.outputs.cache-hit }}
-        run: echo "- Swift package cache exact hit: ${SWIFT_CACHE_HIT:-false}" >> "$GITHUB_STEP_SUMMARY"
+        run: |
+          echo "- Swift package cache exact hit: ${SWIFT_CACHE_HIT:-false}" >> "$GITHUB_STEP_SUMMARY"
       - name: Native share fixture
         run: |
           swiftc -parse-as-library ios/ScanShare/SharedCode.swift ios/ScanShare/SharedImageDecoder.swift tool/ios_share_fixture.swift -o "$RUNNER_TEMP/ios-share-fixture"
