@@ -4,9 +4,7 @@ on:
   schedule:
     - cron: '0 2 * * 1'
 
-permissions:
-  contents: read
-  actions: read
+permissions: {}
 
 concurrency:
   group: security-${{ github.ref }}
@@ -14,6 +12,8 @@ concurrency:
 
 jobs:
   candidate:
+    permissions:
+      actions: read
     name: Locate successful exact-commit CI
     runs-on: ubuntu-24.04
     timeout-minutes: 5
@@ -31,6 +31,8 @@ jobs:
           [[ "$run_id" =~ ^[0-9]+$ ]]
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
   mobsf:
+    permissions:
+      actions: read
     name: MobSF release APK security report
     needs: candidate
     runs-on: ubuntu-24.04
@@ -90,6 +92,8 @@ jobs:
         if: always()
         run: docker rm -f mobsf || true
   sonarcloud-export:
+    permissions:
+      contents: read
     name: Export SonarCloud analysis results (review required)
     needs: candidate
     runs-on: ubuntu-24.04
