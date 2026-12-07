@@ -26,11 +26,11 @@ Use the same Maven Central repository as CI: copy `tool/gradle_repositories.init
 - `android/` and `ios/`: platform channels, private storage and native sharing.
 - `test/` and `integration_test/`: regression and device tests.
 - `third_party/image_picker_android/`: explicitly patched upstream picker, with provenance and license.
-- `tool/`: vendor, backup and native share verification, plus the CI Maven Central repository configuration.
+- `tool/`: vendor, backup and native share verification, the CI Maven Central repository configuration and the shared test APK signing script.
 
 ## CI and releases
 
-CI verifies formatting, Dart tests and native builds. Testing produces a manually triggered ARM64 test-signed APK from main. Security reviews the successful exact-commit CI artifact; dependency-baseline generates candidate checksums for review. Release validates exact-commit CI/security evidence; production signing belongs in an approved private environment and is not performed by this public repository. Maintenance remains manual and destructive: review its purge scope and retain release evidence before running it.
+CI verifies formatting, Dart tests and native builds. For phone installation, download `BetaApp-arm64-v8a-test-signed-ephemeral` from the successful CI run and extract the APK. The `android-unsigned-release-apk` artifact is for security analysis only and cannot be installed. CI uses a new temporary certificate per run. Testing produces a manually triggered ARM64 test-signed APK from main and can reuse a persistent test certificate configured through the two `BETAAPP_TEST_KEY*` secrets. Android updates require the same signing certificate; export important local records before uninstalling an older differently signed build. Security reviews the successful exact-commit CI artifact; dependency-baseline generates candidate checksums for review. Release validates exact-commit CI/security evidence; production signing belongs in an approved private environment and is not performed by this public repository. Maintenance remains manual and destructive: review its purge scope and retain release evidence before running it.
 
 Store builds require the correct platform RevenueCat public SDK key, approved privacy and terms URLs, store configuration and release signing. Never commit private signing credentials. Test artifacts are not store releases.
 

@@ -64,9 +64,21 @@ runs:
     - name: Verify compiled release APK backup policy
       shell: bash
       run: python3 tool/verify_android_backup.py --apk
+    - name: Sign and verify installable ARM64 test APK
+      shell: bash
+      run: |
+        bash tool/sign_test_apk.sh build/app/outputs/flutter-apk/app-release.apk build/app/outputs/flutter-apk/BetaApp-arm64-v8a-test-signed.apk
+    - name: Upload installable test APK (temporary test certificate)
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+      with:
+        name: BetaApp-arm64-v8a-test-signed-ephemeral
+        path: build/app/outputs/flutter-apk/BetaApp-arm64-v8a-test-signed.apk
+        compression-level: 0
+        retention-days: 14
+        if-no-files-found: error
     - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
       with:
-        name: android-release-apk
+        name: android-unsigned-release-apk
         path: build/app/outputs/flutter-apk/app-release.apk
         retention-days: 14
         if-no-files-found: error
