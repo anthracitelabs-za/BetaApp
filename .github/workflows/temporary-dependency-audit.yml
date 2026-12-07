@@ -1,0 +1,120 @@
+name: Temporary full dependency audit
+on:
+  push:
+    branches: ['tmp/dependency-audit-2026-12-07']
+    paths: ['.github/workflows/temporary-dependency-audit.yml', 'betaapp_dependency_inventory.py', 'docs/BETAAPP_DEPENDENCY_AUDIT.md']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  android-dart:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Export checked-in inventory
+        run: |
+          mkdir -p betaapp-audit/evidence
+          cp docs/BETAAPP_DEPENDENCY_AUDIT.md betaapp_dependency_inventory.py betaapp-audit/
+          cp pubspec.yaml pubspec.lock betaapp-audit/evidence/
+          cp android/gradle/verification-metadata.xml betaapp-audit/evidence/
+          cp third_party/image_picker_android/android/gradle.lockfile betaapp-audit/evidence/image-picker-gradle.lockfile
+          git rev-parse HEAD > betaapp-audit/audit-commit.txt
+          python3 betaapp_dependency_inventory.py . --out betaapp-audit
+      - uses: ./.github/actions/flutter-setup
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Configure trusted repositories and lockfile
+        run: |
+          set -euo pipefail
+          flutter config --jdk-dir "$JAVA_HOME"
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cp tool/gradle_repositories.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/betaapp-repositories.gradle"
+          flutter pub get --enforce-lockfile
+          flutter --version > betaapp-audit/flutter-version.txt
+          java -version > betaapp-audit/java-version.txt 2>&1
+      - name: Resolve Dart package graph
+        run: |
+          python3 betaapp_dependency_inventory.py . --out betaapp-audit --resolve-pub
+          flutter pub deps --style=tree > betaapp-audit/dart-dependency-tree.txt
+      - name: Configure Android build
+        run: flutter build apk --config-only --debug
+      - name: Export strict Gradle reports
+        working-directory: android
+        shell: bash
+        run: |
+          set -uo pipefail
+          out=../betaapp-audit
+          failed=0
+          report() {
+            local file="$1"; shift
+            local rc=0
+            ./gradlew --no-daemon --no-configuration-cache --dependency-verification strict "$@" > "$out/$file" 2>&1 || rc=$?
+            if grep -Eq ' FAILED([[:space:]]|$)|Could not resolve|Could not find' "$out/$file"; then rc=1; fi
+            printf '%s\t%s\n' "$file" "$rc" >> "$out/gradle-report-status.tsv"
+            if (( rc != 0 )); then failed=1; fi
+          }
+          printf 'report\texit_status\n' > "$out/gradle-report-status.tsv"
+          report app-all-dependencies.txt :app:dependencies
+          report app-release-dependencies.txt :app:dependencies --configuration releaseRuntimeClasspath
+          report image-picker-dependencies.txt :image_picker_android:dependencies
+          report android-build-environment.txt :app:buildEnvironment
+          report app-debug-dependencies.txt :app:dependencies --configuration debugRuntimeClasspath
+          report app-profile-dependencies.txt :app:dependencies --configuration profileRuntimeClasspath
+          report image-picker-build-environment.txt :image_picker_android:buildEnvironment
+          report gradle-projects.txt projects
+          exit "$failed"
+      - name: Check baseline unchanged
+        if: always()
+        run: git diff --exit-code -- pubspec.lock android/gradle/verification-metadata.xml third_party/image_picker_android/android/gradle.lockfile
+      - name: Upload Android and Dart audit
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: betaapp-audit-android-dart
+          path: betaapp-audit/
+          retention-days: 14
+          if-no-files-found: error
+  ios:
+    runs-on: macos-26
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: mkdir -p betaapp-audit-ios
+      - uses: ./.github/actions/flutter-setup
+      - name: Configure iOS without signing
+        run: |
+          set -euo pipefail
+          xcodebuild -version > betaapp-audit-ios/xcode-version.txt
+          swift --version > betaapp-audit-ios/swift-version.txt
+          flutter build ios --config-only --no-codesign
+      - name: Resolve Swift packages
+        shell: bash
+        run: |
+          set -euo pipefail
+          xcodebuild -resolvePackageDependencies -workspace ios/Runner.xcworkspace -scheme Runner -clonedSourcePackagesDirPath "$RUNNER_TEMP/betaapp-swift-packages" 2>&1 | tee betaapp-audit-ios/swift-resolution.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          import shutil
+          out = Path('betaapp-audit-ios')
+          for p in Path('ios').rglob('Package.resolved'):
+              shutil.copyfile(p, out / str(p).replace('/', '_'))
+          for p in Path('ios').rglob('Package.swift'):
+              shutil.copyfile(p, out / str(p).replace('/', '_'))
+          PY
+      - name: Upload iOS audit
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: betaapp-audit-ios
+          path: betaapp-audit-ios/
+          retention-days: 14
+          if-no-files-found: warn
