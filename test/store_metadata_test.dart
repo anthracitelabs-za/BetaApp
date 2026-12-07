@@ -34,42 +34,32 @@ void main() {
   };
 
   final disclosures = {
-    'listing': subscription,
-    'terms': subscription,
-    'privacy': {
-      ...dataPractices,
-      'read, export and delete access after expiry':
-          r'view, export and delete existing records after access expires',
-    },
-    'review': {
-      ...subscription,
-      ...dataPractices,
-      'Apple App Privacy declaration': r'Apple App Privacy',
-      'Google Play Data safety declaration': r'Google Play Data safety',
-    },
+    ...subscription,
+    ...dataPractices,
+    'Apple App Privacy declaration': r'Apple App Privacy',
+    'Google Play Data safety declaration': r'Google Play Data safety',
   };
 
-  for (final MapEntry(key: document, value: required) in disclosures.entries) {
-    final path = 'docs/store/$document.md';
-    group(path, () {
-      late String content;
-
-      setUpAll(() {
-        final file = File(path);
-        expect(file.existsSync(), isTrue, reason: '$path is missing.');
-        content = file.readAsStringSync().replaceAll(RegExp(r'\s+'), ' ');
-      });
-
-      for (final MapEntry(key: disclosure, value: pattern)
-          in required.entries) {
-        test('discloses $disclosure', () {
-          expect(
-            RegExp(pattern, caseSensitive: false).hasMatch(content),
-            isTrue,
-            reason: '$path is missing $disclosure.',
-          );
-        });
-      }
+  const path = 'README.md';
+  group('Store disclosure checklist', () {
+    late String content;
+    setUpAll(() {
+      final file = File(path);
+      expect(file.existsSync(), isTrue);
+      final readme = file.readAsStringSync();
+      const heading = '## Store disclosure checklist';
+      expect(readme.contains(heading), isTrue);
+      content = readme.split(heading).last.replaceAll(RegExp(r'\s+'), ' ');
     });
-  }
+
+    for (final MapEntry(key: disclosure, value: pattern) in disclosures.entries) {
+      test('discloses $disclosure', () {
+        expect(
+          RegExp(pattern, caseSensitive: false).hasMatch(content),
+          isTrue,
+          reason: '$path is missing $disclosure.',
+        );
+      });
+    }
+  });
 }

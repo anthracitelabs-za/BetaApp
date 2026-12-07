@@ -1,0 +1,43 @@
+# BetaApp
+
+Flutter QR and barcode scanner for Android and iOS. Scan with the camera or a shared image, create QR codes, organize batches and a local library, and import or export records. Store access is managed through RevenueCat.
+
+## Setup and verification
+
+Install Flutter 3.50.2 (stable, revision `7ba05ddf9b7af365a5d690bd7c42718d74a17a75`), Android SDK with Java 21, and Xcode 26.5 on macOS for iOS.
+
+```sh
+flutter pub get --enforce-lockfile
+dart format --output=none --set-exit-if-changed lib test integration_test
+flutter analyze --fatal-infos --fatal-warnings
+flutter test --coverage
+python3 tool/verify_vendor.py
+python3 tool/test_verify_android_backup.py
+flutter build apk --release --target-platform android-arm64 --split-per-abi
+# macOS only:
+flutter build ios --release --no-codesign
+```
+
+For native Android tests, first run `flutter build apk --config-only --debug`, then in `android/` run `./gradlew --dependency-verification strict :app:lintDebug :app:testDebugUnitTest :image_picker_android:testDebugUnitTest`. Device integration tests require a connected device or emulator.
+
+## Repository
+
+- `lib/`: application entry point, app shell, scanner, batch, billing, create, data, exchange, library, platform and theme.
+- `android/` and `ios/`: platform channels, private storage and native sharing.
+- `test/` and `integration_test/`: regression and device tests.
+- `third_party/image_picker_android/`: explicitly patched upstream picker, with provenance and license.
+- `tool/`: vendor, backup and native share verification only.
+
+## CI and releases
+
+CI verifies formatting, Dart tests and native builds. Testing produces a manually triggered ARM64 test-signed APK from main. Security reviews the successful exact-commit CI artifact; dependency-baseline generates candidate checksums for review. Release validates exact-commit CI/security evidence; production signing belongs in an approved private environment and is not performed by this public repository. Maintenance remains manual and destructive: review its purge scope and retain release evidence before running it.
+
+Store builds require the correct platform RevenueCat public SDK key, approved privacy and terms URLs, store configuration and release signing. Never commit private signing credentials. Test artifacts are not store releases.
+
+## Store disclosure checklist
+
+Draft requirements for store listing, terms, privacy and reviewer submissions; confirm live products and disclosures before publishing. No app account is required. BetaApp decodes codes on your device. RevenueCat processes purchase metadata to determine subscription access. A browser lookup occurs only after you confirm it. Camera access is used to scan codes; photo access is used to scan selected images. History capture is opt-in; you can clear your history. You can view, export and delete existing records after access expires.
+
+Target USD subscription baseline for review: $1.99 weekly, $4.99 monthly, $29.99 annually. Actual localized price is supplied by the store. An eligible seven-day free trial is confirmed by the store. A subscription automatically renews; cancel before renewal. Use **Manage subscription** to cancel in the original store. Use **Restore purchases** with the original store account. After expiry, you can view, export and delete existing records.
+
+Review Apple App Privacy and Google Play Data safety declarations against the current app, SDK configuration and actual data handling before submission.

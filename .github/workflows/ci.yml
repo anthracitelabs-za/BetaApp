@@ -22,18 +22,13 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
         with:
           persist-credentials: false
-      - uses: ./.github/actions/github-flutter-setup
+      - uses: ./.github/actions/flutter-setup
       - name: Verify vendored picker provenance
-        run: python3 tool/verify-vendored-picker.py
-      - name: Verify release and workflow contracts
-        shell: pwsh
-        run: |
-          pwsh -NoProfile -File tool/verify.ps1 -Check HostedBuild
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          foreach ($platform in @('Android', 'iOS')) {
-            pwsh -NoProfile -File tool/release.ps1 -Platform $platform -SelfTest
-            if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          }
+        run: python3 tool/verify_vendor.py
+      - name: Test Android backup policy verifier
+        run: python3 tool/test_verify_android_backup.py
+      - name: Verify Android source backup policy
+        run: python3 tool/verify_android_backup.py
       - name: Check formatting
         run: |
           paths=(lib test)
@@ -59,7 +54,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/github-android-build
+      - uses: ./.github/actions/android-build
   ios:
     name: iOS native verification
     runs-on: macos-26
@@ -70,14 +65,17 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - uses: ./.github/actions/github-flutter-setup
+      - uses: ./.github/actions/flutter-setup
       - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: ~/Library/Caches/org.swift.swiftpm
           key: spm-${{ runner.os }}-${{ runner.arch }}-26.5-${{ hashFiles('ios/**/Package.resolved', 'pubspec.lock') }}
-      - name: Native fixtures and unsigned device build
-        shell: pwsh
-        run: pwsh -NoProfile -File tool/verify.ps1 -Check IosHost
+      - name: Native share fixture
+        run: |
+          swiftc -parse-as-library ios/ScanShare/SharedCode.swift ios/ScanShare/SharedImageDecoder.swift tool/ios_share_fixture.swift -o "$RUNNER_TEMP/ios-share-fixture"
+          "$RUNNER_TEMP/ios-share-fixture"
+      - name: Unsigned iOS device build
+        run: flutter build ios --release --no-codesign
       - name: Xcode static analysis (device target)
         run: |
           set -o pipefail

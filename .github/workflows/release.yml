@@ -1,4 +1,4 @@
-name: Sign store candidates
+name: Verify store release candidate
 
 on:
   workflow_dispatch:
@@ -17,13 +17,17 @@ permissions:
 
 jobs:
   evidence:
-    if: ${{ github.event.repository.private == true }}
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 5
+    permissions:
+      actions: read
+      contents: read
     steps:
       - name: Verify public CI and security runs for the exact candidate
         shell: bash
         env:
+          GH_TOKEN: ${{ github.token }}
           VERIFIED_SHA: ${{ inputs.verified_commit }}
           REVIEW_EVIDENCE: ${{ inputs.review_evidence }}
         run: |
@@ -31,83 +35,7 @@ jobs:
           [[ "$VERIFIED_SHA" =~ ^[0-9a-f]{40}$ && "$VERIFIED_SHA" == "$GITHUB_SHA" ]]
           [[ "$REVIEW_EVIDENCE" =~ ^https://[^[:space:]]+$ ]]
           for workflow in ci.yml security.yml; do
-            curl -fsS --max-time 30 "https://api.github.com/repos/anthracitelabs-za/BetaApp/actions/workflows/$workflow/runs?head_sha=$VERIFIED_SHA&status=success&per_page=100" | jq -e --arg sha "$VERIFIED_SHA" '.workflow_runs | any(.head_sha == $sha and .head_branch == "main" and .conclusion == "success" and (.event == "push" or .event == "schedule" or .event == "workflow_dispatch"))' >/dev/null
+            gh api "repos/$GITHUB_REPOSITORY/actions/workflows/$workflow/runs?head_sha=$VERIFIED_SHA&status=success&per_page=100" | jq -e --arg sha "$VERIFIED_SHA" '.workflow_runs | any(.head_sha == $sha and .head_branch == "main" and .conclusion == "success" and (.event == "push" or .event == "schedule" or .event == "workflow_dispatch"))' >/dev/null
           done
           printf 'Review evidence (owner must verify content): %s\n' "$REVIEW_EVIDENCE" >> "$GITHUB_STEP_SUMMARY"
-  sign:
-    needs: evidence
-    if: ${{ github.event.repository.private == true && needs.evidence.result == 'success' }}
-    environment: store-release
-    runs-on: ${{ matrix.runner }}
-    timeout-minutes: 50
-    strategy:
-      fail-fast: false
-      matrix:
-        include:
-          - platform: Android
-            runner: ubuntu-24.04
-            artifact_path: build/app/outputs/bundle/release/app-release.aab
-          - platform: iOS
-            runner: macos-26
-            artifact_path: build/ios/ipa/Runner.ipa
-    defaults:
-      run:
-        shell: pwsh
-    env:
-      QR_RELEASE_PLATFORM: ${{ matrix.platform }}
-      QR_RELEASE_VERIFIED_SHA: ${{ inputs.verified_commit }}
-    steps:
-      - name: Confirm the verified commit
-        run: |
-          if ($env:QR_RELEASE_VERIFIED_SHA -cnotmatch '^[0-9a-f]{40}$' -or
-              $env:QR_RELEASE_VERIFIED_SHA -cne $env:GITHUB_SHA) {
-            throw 'The selected ref must match the verified commit SHA.'
-          }
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        with:
-          persist-credentials: false
-      - name: Check signing inputs
-        env: &release_inputs
-          QRSCANNER_PRIVACY_URL: ${{ vars.QRSCANNER_PRIVACY_URL }}
-          QRSCANNER_TERMS_URL: ${{ vars.QRSCANNER_TERMS_URL }}
-          QRSCANNER_SUPPORT_URL: ${{ vars.QRSCANNER_SUPPORT_URL }}
-          QRSCANNER_RC_ANDROID_PUBLIC_KEY: ${{ matrix.platform == 'Android' && vars.QRSCANNER_RC_ANDROID_PUBLIC_KEY || '' }}
-          QRSCANNER_ANDROID_KEYSTORE_BASE64: ${{ matrix.platform == 'Android' && secrets.QRSCANNER_ANDROID_KEYSTORE_BASE64 || '' }}
-          QRSCANNER_ANDROID_STORE_PASSWORD: ${{ matrix.platform == 'Android' && secrets.QRSCANNER_ANDROID_STORE_PASSWORD || '' }}
-          QRSCANNER_ANDROID_KEY_PASSWORD: ${{ matrix.platform == 'Android' && secrets.QRSCANNER_ANDROID_KEY_PASSWORD || '' }}
-          QRSCANNER_ANDROID_KEY_ALIAS: ${{ matrix.platform == 'Android' && secrets.QRSCANNER_ANDROID_KEY_ALIAS || '' }}
-          QRSCANNER_ANDROID_CERT_SHA256: ${{ matrix.platform == 'Android' && vars.QRSCANNER_ANDROID_CERT_SHA256 || '' }}
-          QRSCANNER_RC_IOS_PUBLIC_KEY: ${{ matrix.platform == 'iOS' && vars.QRSCANNER_RC_IOS_PUBLIC_KEY || '' }}
-          QRSCANNER_IOS_TEAM_ID: ${{ matrix.platform == 'iOS' && vars.QRSCANNER_IOS_TEAM_ID || '' }}
-          QRSCANNER_IOS_P12_BASE64: ${{ matrix.platform == 'iOS' && secrets.QRSCANNER_IOS_P12_BASE64 || '' }}
-          QRSCANNER_IOS_P12_PASSWORD: ${{ matrix.platform == 'iOS' && secrets.QRSCANNER_IOS_P12_PASSWORD || '' }}
-          QRSCANNER_IOS_RUNNER_PROFILE_BASE64: ${{ matrix.platform == 'iOS' && secrets.QRSCANNER_IOS_RUNNER_PROFILE_BASE64 || '' }}
-          QRSCANNER_IOS_SHARE_PROFILE_BASE64: ${{ matrix.platform == 'iOS' && secrets.QRSCANNER_IOS_SHARE_PROFILE_BASE64 || '' }}
-        run: pwsh -NoProfile -File tool/release.ps1 -Platform $env:QR_RELEASE_PLATFORM -Preflight
-      - name: Select Xcode
-        if: matrix.platform == 'iOS'
-        run: Add-Content -LiteralPath $env:GITHUB_ENV -Value 'DEVELOPER_DIR=/Applications/Xcode_26.5.app/Contents/Developer'
-      - name: Install pinned Flutter
-        run: pwsh -NoProfile -File tool/install-flutter.ps1
-      - name: Restore locked dependencies
-        run: |
-          flutter pub get --enforce-lockfile
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-      - name: Install Android SDK components
-        if: matrix.platform == 'Android'
-        run: |
-          $sdkManager = Join-Path $env:ANDROID_HOME 'cmdline-tools/latest/bin/sdkmanager'
-          $packages = @('platform-tools', 'platforms;android-35', 'platforms;android-36',
-            'build-tools;36.0.0', 'ndk;28.2.13676358', 'cmake;3.22.1')
-          & $sdkManager @packages
-          exit $LASTEXITCODE
-      - name: Build and verify signed artifact
-        env: *release_inputs
-        run: pwsh -NoProfile -File tool/release.ps1 -Platform $env:QR_RELEASE_PLATFORM
-      - name: Retain the verified artifact
-        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
-        with:
-          name: betaapp-${{ matrix.platform }}-${{ github.sha }}
-          path: ${{ matrix.artifact_path }}
-          if-no-files-found: error
-          retention-days: 14
+          echo 'Evidence gate only. Store signing must run in an approved private signing environment; this public workflow never accesses production signing credentials.' >> "$GITHUB_STEP_SUMMARY"

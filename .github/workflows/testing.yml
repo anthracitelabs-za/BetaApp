@@ -1,8 +1,6 @@
 name: Testing - ARM64 Release APK
 
 on:
-  push:
-    branches: [TESTING]
   workflow_dispatch:
 
 permissions:
@@ -15,7 +13,7 @@ concurrency:
 jobs:
   arm64:
     name: Build ARM64 Release APK
-    if: github.ref == 'refs/heads/TESTING'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     timeout-minutes: 30
 
@@ -38,15 +36,13 @@ jobs:
         uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
 
       - name: Setup Flutter
-        uses: ./.github/actions/github-flutter-setup
+        uses: ./.github/actions/flutter-setup
 
-      - name: Configure Flutter Java and Maven Central mirror
+      - name: Configure Flutter Java
         shell: bash
         run: |
           set -euo pipefail
           flutter config --jdk-dir "$JAVA_HOME"
-          mkdir -p "$HOME/.gradle/init.d"
-          cp tool/ci-maven-central.init.gradle "$HOME/.gradle/init.d/betaapp-maven-central.gradle"
 
       - name: Build ARM64 release
         run: |
