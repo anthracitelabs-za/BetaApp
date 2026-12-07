@@ -1,5 +1,7 @@
 # Epic 01 — Shared-image flow
 
+> **Historical task record:** The commands and checkpoint scopes below describe the original implementation. For current checkout verification, use the root `AGENTS.md`, `docs/ci-cd.md` and `docs/blueprint-compatibility.md`. Do not recreate retired workflows, regenerate completed checkpoints or reset the current application to the historical baseline.
+
 | Field | Value |
 |---|---|
 | Goal | Extract the shared-image view model while preserving the Android and iOS flows. |
@@ -9,7 +11,7 @@
 
 ## Stack
 
-Flutter 3.50.1, bundled Dart 3.14.0, Material UI, ChangeNotifier, the existing app MethodChannel and sqflite repositories. `pubspec.lock` is authoritative. Restore dependencies with `pwsh -NoProfile -File tool/bootstrap.ps1`. Initialize the ignored `.architect/shared-image-flow` tracker from the bundle as specified in §19.6. Run verifiers from BetaApp root with the pinned SDK on PATH.
+Historical baseline: Flutter 3.50.1, bundled Dart 3.14.0 (current checkout: 3.50.2 / 3.14.2), Material UI, ChangeNotifier, the existing app MethodChannel and sqflite repositories. `pubspec.lock` is authoritative. Restore dependencies with `pwsh -NoProfile -File tool/bootstrap.ps1`. Initialize the ignored `.architect/shared-image-flow` tracker from the bundle as specified in §19.6. Run verifiers from BetaApp root with the pinned SDK on PATH.
 
 ## Directory subtree
 

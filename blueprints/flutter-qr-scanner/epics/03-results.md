@@ -1,5 +1,7 @@
 # Epic 03 — Result actions, creation and history
 
+> **Historical task record:** The commands and checkpoint scopes below describe the original implementation. For current checkout verification, use the root `AGENTS.md`, `docs/ci-cd.md` and `docs/blueprint-compatibility.md`. Do not recreate retired workflows, regenerate completed checkpoints or reset the current application to the historical baseline.
+
 Typed results, explicit platform actions and local library tools are available.
 
 | Field | Value |

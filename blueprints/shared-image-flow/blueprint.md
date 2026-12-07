@@ -26,7 +26,7 @@ A constructor-injected `ChangeNotifier` in the scanner feature owns the shared-i
 
 | Layer | Existing choice | Authority |
 |---|---|---|
-| Client | Flutter 3.50.1 and bundled Dart 3.14.0 | `AGENTS.md`, SHA-256-checked installer in `tool/install-flutter.ps1` |
+| Client (historical baseline) | Flutter 3.50.1 and bundled Dart 3.14.0; current checkout 3.50.2 / 3.14.2 | `AGENTS.md`, SHA-256-checked installer in `tool/install-flutter.ps1` |
 | UI and state | Material UI, Navigator, ChangeNotifier | `pubspec.lock`, `lib/main.dart`, `lib/batch/batch_controller.dart` |
 | Device share access | Existing Kotlin Android bridge and Swift ScanShare extension | Checked-in `android/`, `ios/`, `lib/platform/share_inbox.dart` |
 | Data | Local SQLite through sqflite and host FFI tests | `lib/data/scanner_database.dart`, `pubspec.lock` |
@@ -238,7 +238,7 @@ The optional workspace restore and the new tracker initialization are in §19.6.
 
 | Package or tool | Pin | Installed by and provenance |
 |---|---|---|
-| Flutter / Dart | 3.50.1 / 3.14.0 | Existing `tool/install-flutter.ps1` checks the published Flutter archive SHA-256 and installed version, and its archive supplies Dart. |
+| Flutter / Dart (historical baseline) | 3.50.1 / 3.14.0; current checkout 3.50.2 / 3.14.2 | Existing `tool/install-flutter.ps1` checks the published Flutter archive SHA-256 and installed version, and its archive supplies Dart. |
 | material_ui | 1.12.0 | Existing bootstrap locked restore from the checked-in `pubspec.lock` hosted entry and its SHA-256. |
 | mobile_scanner | 7.5.0 | Existing bootstrap locked restore from the checked-in `pubspec.lock` hosted entry and its SHA-256. |
 | sqflite / sqflite_common_ffi | 2.4.6 / 2.4.7 | Existing bootstrap locked restore from the checked-in `pubspec.lock` hosted entries and their SHA-256. |
@@ -312,7 +312,7 @@ No change-specific skill is emitted. Use the repository's existing scoped skills
 
 ### 19.5 Scoped rules
 
-Apply the root `AGENTS.md` constraints to the literal scoped files in each task, and follow `.agent/rules/flutter-hot-reload.md` when editing Dart files under `lib/`. Preserve the original toolchain and staging rules.
+Apply the root `AGENTS.md` constraints to the literal scoped files in each task, and follow `.agent/rules/flutter-hot-reload.md` if present when editing Dart files under `lib/`; otherwise use the pinned CLI. Preserve the original toolchain and staging rules.
 
 ### 19.6 Verify-critical config and local infrastructure
 
@@ -339,7 +339,7 @@ Apply the root `AGENTS.md` constraints to the literal scoped files in each task,
 
 | Literal value | Authority | Reconciled surfaces | Compared |
 |---|---|---|---|
-| Flutter `3.50.1`, Dart `3.14.0` | Checked installer, root `AGENTS.md` | §2, §11, epic Stack, workspace installer and agent instructions | Yes |
+| Historical Flutter `3.50.1`, Dart `3.14.0` | Original baseline; current root installer and `AGENTS.md` now specify 3.50.2 / 3.14.2 | Historical §2, §11 and epic Stack | Historical only; not a current toolchain check |
 | `material_ui 1.12.0`, `mobile_scanner 7.5.0`, `sqflite 2.4.6`, `sqflite_common_ffi 2.4.7` | Tracked lockfile | §2, §11 and workspace lockfile snapshot | Yes |
 | `E1-T1`, `E1-T2`, `E1-T3` with `step-01-shared-image-characterization`, `step-02-shared-image-view-model`, `step-03-shared-image-view-wiring` | Canonical `tasks.json` | §9 step map and task blocks, epic task blocks, scoped file/verify/acceptance arrays, final checkpoint verifier | Yes |
 | `blueprints/shared-image-flow/tasks.json`, `.architect/shared-image-flow/tasks.json` | Canonical task graph and verifier | §19.6 initialization, workspace instructions and final checkpoint verifier | Yes |
