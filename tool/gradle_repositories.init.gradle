@@ -1,0 +1,28 @@
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+// The dependency baseline uses Maven Central through this HTTPS mirror.
+// Prefer that same mirror for plugin markers, including Flutter's included build.
+// Keep Google and the Plugin Portal as fallbacks.
+def normalizeCentral = { repository ->
+    if (repository instanceof MavenArtifactRepository &&
+        repository.url.host in ['repo.maven.apache.org', 'repo1.maven.org']) {
+        repository.url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+    }
+}
+
+gradle.beforeSettings { settings ->
+    settings.pluginManagement.repositories {
+        maven {
+            name = 'BetaAppMavenCentralMirror'
+            url = uri('https://maven-central.storage-download.googleapis.com/maven2/')
+        }
+        google()
+        gradlePluginPortal()
+    }
+    settings.pluginManagement.repositories.all(normalizeCentral)
+    settings.dependencyResolutionManagement.repositories.all(normalizeCentral)
+}
+gradle.allprojects { project ->
+    project.repositories.all(normalizeCentral)
+    project.buildscript.repositories.all(normalizeCentral)
+}

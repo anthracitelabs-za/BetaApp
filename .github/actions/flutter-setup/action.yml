@@ -1,0 +1,80 @@
+name: Flutter setup
+description: Install the pinned stable Flutter SDK and resolve locked packages
+runs:
+  using: composite
+  steps:
+    - name: Restore pinned Flutter SDK
+      id: flutter-cache
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: ${{ runner.temp }}/betaapp-flutter
+        key: flutter-sdk-v2-${{ runner.os }}-${{ runner.arch }}-3.50.2-7ba05ddf9b7af365a5d690bd7c42718d74a17a75
+    - name: Install verified Flutter SDK
+      if: steps.flutter-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: |
+        set -euo pipefail
+        version=3.50.2
+        revision=7ba05ddf9b7af365a5d690bd7c42718d74a17a75
+        case "$RUNNER_OS" in
+          Linux) platform=linux ;;
+          macOS) platform=macos ;;
+          *) echo "Unsupported runner: $RUNNER_OS" >&2; exit 1 ;;
+        esac
+        case "$RUNNER_ARCH" in
+          X64) arch=x64 ;;
+          ARM64) arch=arm64 ;;
+          *) echo "Unsupported architecture: $RUNNER_ARCH" >&2; exit 1 ;;
+        esac
+        base=https://storage.googleapis.com/flutter_infra_release/releases
+        index="$RUNNER_TEMP/flutter-releases.json"
+        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 "$base/releases_$platform.json" -o "$index"
+        release=$(jq -cer --arg v "$version" --arg r "$revision" --arg a "$arch" '[.releases[] | select(.channel == "stable" and .version == $v and .hash == $r and (.dart_sdk_arch // "x64") == $a)] | if length == 1 then .[0] else error("Pinned Flutter release not found") end' "$index")
+        archive=$(jq -er .archive <<< "$release")
+        checksum=$(jq -er .sha256 <<< "$release")
+        [[ "$checksum" =~ ^[a-f0-9]{64}$ ]]
+        sdk_dir="$RUNNER_TEMP/betaapp-flutter"
+        mkdir -p "$sdk_dir"
+        bundle="$RUNNER_TEMP/$(basename "$archive")"
+        curl --fail --silent --show-error --location --proto '=https' --proto-redir '=https' --retry 3 "$base/$archive" -o "$bundle"
+        printf '%s  %s\n' "$checksum" "$bundle" | shasum -a 256 -c -
+        case "$bundle" in
+          *.tar.xz) tar -xJf "$bundle" -C "$sdk_dir" ;;
+          *.zip) unzip -q "$bundle" -d "$sdk_dir" ;;
+          *) exit 1 ;;
+        esac
+        test "$(git -C "$sdk_dir/flutter" rev-parse HEAD)" = "$revision"
+        rm -f "$bundle"
+    - name: Verify SDK revision and configure PATH
+      shell: bash
+      env:
+        FLUTTER_CACHE_HIT: ${{ steps.flutter-cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        sdk="$RUNNER_TEMP/betaapp-flutter/flutter"
+        test -x "$sdk/bin/flutter"
+        test "$(git -C "$sdk" rev-parse HEAD)" = "7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+        echo "$sdk/bin" >> "$GITHUB_PATH"
+        echo "- Flutter SDK cache exact hit: ${FLUTTER_CACHE_HIT:-false}" >> "$GITHUB_STEP_SUMMARY"
+    - name: Save verified Flutter SDK
+      if: steps.flutter-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: ${{ runner.temp }}/betaapp-flutter
+        key: ${{ steps.flutter-cache.outputs.cache-primary-key }}
+    - name: Restore Pub dependencies
+      id: pub-cache
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: ~/.pub-cache
+        key: pub-${{ runner.os }}-${{ runner.arch }}-flutter-3.50.2-${{ hashFiles('pubspec.lock') }}
+        restore-keys: |
+          pub-${{ runner.os }}-${{ runner.arch }}-flutter-3.50.2-
+    - name: Restore locked packages
+      shell: bash
+      env:
+        PUB_CACHE_HIT: ${{ steps.pub-cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        echo "- Pub cache exact hit: ${PUB_CACHE_HIT:-false}" >> "$GITHUB_STEP_SUMMARY"
+        flutter pub get --enforce-lockfile

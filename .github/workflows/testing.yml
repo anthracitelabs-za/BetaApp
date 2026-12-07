@@ -1,12 +1,11 @@
 name: Testing - ARM64 Release APK
 
 on:
-  push:
-    branches: [TESTING]
   workflow_dispatch:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: testing-arm64-${{ github.ref }}
@@ -14,13 +13,10 @@ concurrency:
 
 jobs:
   arm64:
-    name: Build ARM64 Release APK
-    if: github.ref == 'refs/heads/TESTING'
+    name: Sign verified ARM64 Release APK
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-
-    env:
-      APK: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -34,26 +30,42 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
-
-      - name: Setup Flutter
-        uses: ./.github/actions/github-flutter-setup
-
-      - name: Configure Flutter Java and Maven Central mirror
+      - name: Locate successful exact-commit CI
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          flutter config --jdk-dir "$JAVA_HOME"
-          mkdir -p "$HOME/.gradle/init.d"
-          cp tool/ci-maven-central.init.gradle "$HOME/.gradle/init.d/betaapp-maven-central.gradle"
-
-      - name: Build ARM64 release
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          if ! run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=100" |
+            jq -er --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success")][0].id // empty'); then
+            echo "::error::No successful main CI push run for this exact commit. Run CI first."
+            exit 1
+          fi
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "- Verified CI run: $run_id (commit $GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Download verified unsigned APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: android-unsigned-release-apk
+          path: ${{ runner.temp }}/verified-apk
+          run-id: ${{ steps.candidate.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Prepare APK and Android signing tools
+        shell: bash
         run: |
-          flutter build apk \
-            --release \
-            --target-platform android-arm64 \
-            --split-per-abi
+          set -euo pipefail
+          apk="$RUNNER_TEMP/verified-apk/app-release.apk"
+          test -s "$apk"
+          sdk_root=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
+          test -d "$sdk_root"
+          mkdir -p android
+          printf 'sdk.dir=%s\n' "$sdk_root" > android/local.properties
+          echo "APK=$apk" >> "$GITHUB_ENV"
+          echo "- APK reused from CI; no Flutter or Gradle compilation." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Sign and verify testing APK
         id: sign
@@ -62,54 +74,7 @@ jobs:
           TEST_KEY_PASSWORD: ${{ secrets.BETAAPP_TEST_KEY_PASSWORD }}
         shell: bash
         run: |
-          set -euo pipefail
-          test -f "$APK"
-          sdk_root=$(sed -n 's/^sdk\.dir=//p' android/local.properties | head -n 1)
-          sdk_root=${sdk_root:-${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}}
-          tools="$sdk_root/build-tools/36.0.0"
-          if [[ ! -x "$tools/apksigner" || ! -x "$tools/zipalign" ]]; then
-            sdkmanager="$sdk_root/cmdline-tools/latest/bin/sdkmanager"
-            if [[ ! -x "$sdkmanager" ]]; then
-              sdkmanager=$(find "$sdk_root/cmdline-tools" -type f -name sdkmanager -print | sort -V | tail -n 1)
-            fi
-            [[ -n "$sdkmanager" && -x "$sdkmanager" ]]
-            "$sdkmanager" --sdk_root="$sdk_root" "build-tools;36.0.0"
-          fi
-          test -x "$tools/apksigner"
-          test -x "$tools/zipalign"
-
-          # This public CI artifact is for sideload testing only.
-          # Never use production signing credentials in this workflow.
-          signing_dir=$(mktemp -d "$RUNNER_TEMP/arm64-signing.XXXXXX")
-          trap 'rm -rf "$signing_dir"' EXIT
-          umask 077
-          if [[ -n "$TEST_KEYSTORE_B64" && -n "$TEST_KEY_PASSWORD" ]]; then
-            printf '%s' "$TEST_KEYSTORE_B64" | base64 --decode > "$signing_dir/testing.p12"
-            echo "mode=persistent" >> "$GITHUB_OUTPUT"
-          elif [[ -z "$TEST_KEYSTORE_B64" && -z "$TEST_KEY_PASSWORD" ]]; then
-            echo "::warning::Persistent testing key not configured; this build uses a temporary certificate."
-            export TEST_KEY_PASSWORD
-            TEST_KEY_PASSWORD=$(openssl rand -hex 24)
-            echo "::add-mask::$TEST_KEY_PASSWORD"
-            keytool -genkeypair -noprompt -storetype PKCS12 \
-              -keystore "$signing_dir/testing.p12" \
-              -storepass:env TEST_KEY_PASSWORD -keypass:env TEST_KEY_PASSWORD \
-              -alias betaapp-testing -keyalg RSA -keysize 2048 \
-              -validity 365 -dname "CN=BetaApp CI Testing"
-            echo "mode=ephemeral" >> "$GITHUB_OUTPUT"
-          else
-            echo "::error::Both persistent testing signing secrets must be configured."
-            exit 1
-          fi
-
-          "$tools/zipalign" -P 16 -f 4 "$APK" "$signing_dir/aligned.apk"
-          "$tools/apksigner" sign \
-            --ks "$signing_dir/testing.p12" --ks-key-alias betaapp-testing \
-            --ks-pass env:TEST_KEY_PASSWORD --key-pass env:TEST_KEY_PASSWORD \
-            --out "$signing_dir/signed.apk" "$signing_dir/aligned.apk"
-          "$tools/apksigner" verify --verbose --print-certs "$signing_dir/signed.apk"
-          "$tools/zipalign" -c -P 16 4 "$signing_dir/signed.apk"
-          mv "$signing_dir/signed.apk" "$APK"
+          bash tool/sign_test_apk.sh "$APK"
 
       - name: Verify APK contents
         shell: bash

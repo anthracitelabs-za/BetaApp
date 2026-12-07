@@ -1,0 +1,35 @@
+# Flutter / Dart
+.dart_tool/
+.flutter-plugins
+.flutter-plugins-dependencies
+.packages
+.pub/
+.pub-cache/
+build/
+coverage/
+**/doc/api/
+# Native and editor output
+.idea/
+.vscode/
+*.iml
+.DS_Store
+**/DerivedData/
+**/.gradle/
+**/.cxx/
+**/local.properties
+**/GeneratedPluginRegistrant.*
+# Local credentials and signing material
+.env
+.env.*
+!.env.example
+**/key.properties
+*.jks
+*.keystore
+*.p12
+*.p8
+*.mobileprovision
+# CI-generated reports
+sonarcloud-export/
+xcode-analysis.log
+__pycache__/
+*.pyc

@@ -128,6 +128,25 @@ void main() {
     },
   );
 
+  testWidgets('an explicit entitlement still gates developer device testing', (
+    tester,
+  ) async {
+    final entitlement = controller(_PlansStore([]));
+    addTearDown(entitlement.dispose);
+    await tester.pumpWidget(
+      ScannerApp(
+        deviceTestMode: true,
+        entitlement: entitlement,
+        library: _EmptyLibrary(),
+        cameraBuilder: (_) => const Text('Active camera'),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Active camera'), findsNothing);
+    expect(find.text('View plans'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox.shrink());
+  });
+
   test(
     'denial and access loss during decoding leave inbox work queued',
     () async {

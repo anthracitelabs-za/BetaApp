@@ -1,7 +1,10 @@
 import 'dart:async';
 
+import 'package:flutter/foundation.dart'
+    show debugDefaultTargetPlatformOverride, TargetPlatform;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qrscanner/main.dart';
 import 'package:qrscanner/scanner/camera_page.dart';
 import 'package:qrscanner/scanner/capture_port.dart';
 
@@ -15,6 +18,27 @@ void main() {
     await tester.pumpWidget(MaterialApp(home: CameraPage(capturePort: port)));
     await tester.pumpAndSettle();
   }
+
+  testWidgets('developer device testing opens the scanner, not the fixture', (
+    tester,
+  ) async {
+    debugDefaultTargetPlatformOverride = TargetPlatform.linux;
+    try {
+      await tester.pumpWidget(
+        ScannerApp(deviceTestMode: true, capturePort: () => port),
+      );
+      await tester.pumpAndSettle();
+
+      expect(find.byType(CameraPage), findsOneWidget);
+      expect(find.byTooltip('Create QR code'), findsOneWidget);
+      expect(find.byTooltip('Subscription'), findsNothing);
+      expect(port.starts, 1);
+      await tester.pumpWidget(const SizedBox.shrink());
+      await tester.pumpAndSettle();
+    } finally {
+      debugDefaultTargetPlatformOverride = null;
+    }
+  });
 
   testWidgets('selects a single result and pauses until Scan again', (
     tester,

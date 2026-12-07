@@ -41,7 +41,7 @@ jobs:
       - name: Download APK
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8
         with:
-          name: android-release-apk
+          name: android-unsigned-release-apk
           path: artifacts
           github-token: ${{ github.token }}
           run-id: ${{ needs.candidate.outputs.run_id }}
