@@ -79,6 +79,11 @@ android {
     }
 
     buildTypes {
+        debug {
+            if (providers.environmentVariable("BETAAPP_DEVICE_TEST_BUILD").orNull == "true") {
+                applicationIdSuffix = ".devtest"
+            }
+        }
         release {
             isMinifyEnabled = true
             proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"))

@@ -18,6 +18,7 @@ class ScannerApp extends StatefulWidget {
   const ScannerApp({
     super.key,
     this.fixtureMode = false,
+    this.deviceTestMode = false,
     this.cameraBuilder,
     this.library,
     this.batches,
@@ -28,6 +29,7 @@ class ScannerApp extends StatefulWidget {
   });
 
   final bool fixtureMode;
+  final bool deviceTestMode;
   final WidgetBuilder? cameraBuilder;
   final LibraryRepository? library;
   final BatchRepository? batches;
@@ -55,7 +57,10 @@ class _ScannerAppState extends State<ScannerApp> {
       widget.entitlement == null;
   bool get _gated =>
       widget.entitlement != null ||
-      !(kDebugMode && (widget.fixtureMode || widget.cameraBuilder != null));
+      !(kDebugMode &&
+          (widget.fixtureMode ||
+              widget.deviceTestMode ||
+              widget.cameraBuilder != null));
   ValueListenable<bool>? get _access => _gated ? _entitlement : null;
 
   @override

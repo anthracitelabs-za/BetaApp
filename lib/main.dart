@@ -6,5 +6,9 @@ export 'package:qrscanner/app/scanner_app.dart';
 
 void main() {
   const fixtureMode = kDebugMode && bool.fromEnvironment('QRSCANNER_TEST_MODE');
-  runApp(const ScannerApp(fixtureMode: fixtureMode));
+  const deviceTestMode =
+      kDebugMode && bool.fromEnvironment('QRSCANNER_DEVICE_TEST_MODE');
+  runApp(
+    const ScannerApp(fixtureMode: fixtureMode, deviceTestMode: deviceTestMode),
+  );
 }
