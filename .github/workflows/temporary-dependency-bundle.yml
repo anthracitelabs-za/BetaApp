@@ -1,0 +1,83 @@
+name: Bundle temporary dependency audit
+on:
+  push:
+    branches: ['tmp/dependency-audit-2026-12-07']
+    paths: ['.github/workflows/temporary-dependency-bundle.yml']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  actions: read
+
+jobs:
+  bundle:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 130
+    env:
+      SOURCE_RUN_ID: '47824121488'
+      SOURCE_COMMIT: '400144e01b881b300b2e67879e208ede5b2cf20d'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Extract static evidence
+        run: |
+          mkdir -p bundle/static bundle/live
+          unzip -q audit/BetaApp-static-dependency-audit.zip -d bundle/static
+          cp .github/workflows/temporary-dependency-bundle.yml bundle/
+      - name: Collect exact audit-run artifacts
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$SOURCE_RUN_ID"
+          complete=false
+          for attempt in $(seq 1 240); do
+            gh api "$endpoint" > bundle/source-run.json
+            test "$(jq -r .head_sha bundle/source-run.json)" = "$SOURCE_COMMIT"
+            if [[ "$(jq -r .status bundle/source-run.json)" == completed ]]; then
+              complete=true
+              break
+            fi
+            sleep 30
+          done
+          gh api "$endpoint/jobs?per_page=100" > bundle/source-jobs.json
+          gh api "$endpoint/artifacts?per_page=100" > bundle/source-artifacts.json
+          printf 'source_run\t%s\nsource_commit\t%s\ncompleted\t%s\nconclusion\t%s\n' "$SOURCE_RUN_ID" "$SOURCE_COMMIT" "$complete" "$(jq -r .conclusion bundle/source-run.json)" > bundle/collection-status.tsv
+          failed=0
+          for name in betaapp-audit-android-dart betaapp-audit-ios; do
+            if gh run download "$SOURCE_RUN_ID" --repo "$GITHUB_REPOSITORY" --name "$name" --dir "bundle/live/$name"; then
+              printf '%s\tdownloaded\n' "$name" >> bundle/collection-status.tsv
+            else
+              printf '%s\tunavailable\n' "$name" >> bundle/collection-status.tsv
+              failed=1
+            fi
+          done
+          if [[ "$complete" != true || "$(jq -r .conclusion bundle/source-run.json)" != success ]]; then failed=1; fi
+          exit "$failed"
+      - name: Write bundle manifest and integrity hashes
+        if: always()
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bundle
+          cat > bundle/README.md <<'EOF'
+          # BetaApp consolidated dependency audit
+
+          Static evidence and live build-resolution outputs are kept separate.
+          Read collection-status.tsv, source-run.json, source-jobs.json, and each
+          Gradle report status before treating the live inventory as complete.
+          A failed or missing report is not evidence of an absent dependency.
+          No production signing, dependency upgrades, or baseline rewriting is performed.
+          EOF
+          cd bundle
+          find . -type f ! -name SHA256SUMS -print0 | sort -z | xargs -0 sha256sum > SHA256SUMS
+      - name: Upload one consolidated dependency-audit ZIP
+        if: always()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: BetaApp-full-dependency-audit
+          path: bundle/
+          retention-days: 14
+          if-no-files-found: error
