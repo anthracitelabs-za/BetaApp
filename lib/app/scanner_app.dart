@@ -138,8 +138,7 @@ class _ScannerAppState extends State<ScannerApp> {
               ),
             )
           : switch (defaultTargetPlatform) {
-              TargetPlatform.android ||
-              TargetPlatform.iOS => SharedImagePage(
+              TargetPlatform.android || TargetPlatform.iOS => SharedImagePage(
                 platform: defaultTargetPlatform,
                 scannerHome: scannerHome,
                 library: _library,

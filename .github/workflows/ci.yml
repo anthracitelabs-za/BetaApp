@@ -33,7 +33,8 @@ jobs:
         run: |
           paths=(lib test)
           if [[ -d integration_test ]]; then paths+=(integration_test); fi
-          dart format --output=none --set-exit-if-changed "${paths[@]}"
+          dart format "${paths[@]}"
+          git diff --exit-code -- "${paths[@]}"
       - name: Static analysis
         run: flutter analyze --fatal-infos --fatal-warnings
       - name: Unit and widget tests
@@ -74,6 +75,14 @@ jobs:
         run: |
           swiftc -parse-as-library ios/ScanShare/SharedCode.swift ios/ScanShare/SharedImageDecoder.swift tool/ios_share_fixture.swift -o "$RUNNER_TEMP/ios-share-fixture"
           "$RUNNER_TEMP/ios-share-fixture"
+      - name: Native iOS simulator tests
+        run: |
+          set -euo pipefail
+          flutter build ios --simulator --debug
+          device=$(xcrun simctl list devices available -j | jq -er '[.devices | to_entries[] | select(.key | contains("iOS")) | .value[] | select(.name | startswith("iPhone"))][0].udid')
+          xcodebuild -workspace ios/Runner.xcworkspace -scheme Runner \
+            -configuration Debug -destination "id=$device" \
+            CODE_SIGNING_ALLOWED=NO test
       - name: Unsigned iOS device build
         run: flutter build ios --release --no-codesign
       - name: Xcode static analysis (device target)

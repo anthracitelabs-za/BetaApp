@@ -52,7 +52,8 @@ void main() {
       content = readme.split(heading).last.replaceAll(RegExp(r'\s+'), ' ');
     });
 
-    for (final MapEntry(key: disclosure, value: pattern) in disclosures.entries) {
+    for (final MapEntry(key: disclosure, value: pattern)
+        in disclosures.entries) {
       test('discloses $disclosure', () {
         expect(
           RegExp(pattern, caseSensitive: false).hasMatch(content),

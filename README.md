@@ -18,7 +18,7 @@ flutter build apk --release --target-platform android-arm64 --split-per-abi
 flutter build ios --release --no-codesign
 ```
 
-For native Android tests, first run `flutter build apk --config-only --debug`, then in `android/` run `./gradlew --dependency-verification strict :app:lintDebug :app:testDebugUnitTest :image_picker_android:testDebugUnitTest`. Device integration tests require a connected device or emulator.
+Use the same Maven Central repository as CI: copy `tool/gradle_repositories.init.gradle` into `${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/` before native verification. For native Android tests, first run `flutter build apk --config-only --debug`, then in `android/` run `./gradlew --dependency-verification strict :app:lintDebug :app:testDebugUnitTest :image_picker_android:testDebugUnitTest`. Device integration tests require a connected device or emulator.
 
 ## Repository
 
@@ -26,7 +26,7 @@ For native Android tests, first run `flutter build apk --config-only --debug`, t
 - `android/` and `ios/`: platform channels, private storage and native sharing.
 - `test/` and `integration_test/`: regression and device tests.
 - `third_party/image_picker_android/`: explicitly patched upstream picker, with provenance and license.
-- `tool/`: vendor, backup and native share verification only.
+- `tool/`: vendor, backup and native share verification, plus the CI Maven Central repository configuration.
 
 ## CI and releases
 

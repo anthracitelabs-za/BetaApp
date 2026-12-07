@@ -21,7 +21,7 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - name: Configure Flutter Java
+      - name: Configure Flutter Java and dependency repository
         shell: bash
         run: |
           set -euo pipefail
@@ -29,6 +29,8 @@ jobs:
           flutter config --jdk-dir "$JAVA_HOME"
           GRADLE_USER_HOME="$RUNNER_TEMP/betaapp-baseline-gradle"
           echo "GRADLE_USER_HOME=$GRADLE_USER_HOME" >> "$GITHUB_ENV"
+          mkdir -p "$GRADLE_USER_HOME/init.d"
+          cp tool/gradle_repositories.init.gradle "$GRADLE_USER_HOME/init.d/betaapp-repositories.gradle"
       - name: Configure release plugin registration without warming the Gradle cache
         run: flutter build apk --config-only --release --target-platform android-arm64
       - name: Record release dependencies

@@ -11,11 +11,13 @@ runs:
       with:
         cache-read-only: ${{ github.ref != 'refs/heads/main' }}
     - uses: ./.github/actions/flutter-setup
-    - name: Configure Flutter Java
+    - name: Configure Flutter Java and dependency repository
       shell: bash
       run: |
         set -euo pipefail
         flutter config --jdk-dir "$JAVA_HOME"
+        mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+        cp tool/gradle_repositories.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/betaapp-repositories.gradle"
     - name: Require dependency baseline
       shell: bash
       run: |
@@ -75,5 +77,6 @@ runs:
         path: |
           build/**/reports/lint-results*
           build/**/test-results/**
+          android/build/reports/dependency-verification/**
         retention-days: 14
         if-no-files-found: warn

@@ -38,11 +38,13 @@ jobs:
       - name: Setup Flutter
         uses: ./.github/actions/flutter-setup
 
-      - name: Configure Flutter Java
+      - name: Configure Flutter Java and dependency repository
         shell: bash
         run: |
           set -euo pipefail
           flutter config --jdk-dir "$JAVA_HOME"
+          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
+          cp tool/gradle_repositories.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/betaapp-repositories.gradle"
 
       - name: Build ARM64 release
         run: |
