@@ -1,161 +1,38 @@
-# Flutter QR Scanner
+# AGENTS.md
 
-Build a private, camera-first QR and barcode scanner for iOS and Android with offline decoding, local records and store-managed subscriptions.
+Repository-specific instructions for Codex.
 
-## Starting or resuming work
+## Starting work
 
-- Work from the BetaApp repository root. Check `git status --short --branch`, HEAD and relevant recent commits/tags. In a connector-only session, use GitHub to check the target branch and exact commit; do not assume access to a local checkout.
-- Read the relevant task in `tasks/plan.md` and `tasks/todo.md` for remediation, or the relevant blueprint/epic under `blueprints/` for existing feature contracts. Load only the sections needed for the task. This root AGENTS.md is authoritative for current tooling and workflow; historical workspace AGENTS.md templates are reference snapshots, not overrides. Existing Architect trackers may be Git-ignored; recover status from actual code, commits and verification evidence rather than assuming tracker entries are current.
-- Before editing, read the target source, related tests, interfaces and one existing implementation pattern. Use Graphify to narrow the search. Keep the current task, constraints and failing test/error in context; discard obsolete drafts and irrelevant output.
-- Preserve working changes from other sessions. For publishing, GitHub protects `main`: push a scoped branch and open a PR to `main`. Use GitHub for repository operations or local Git when available. Do not merge or deploy without the required approval.
-- At a task boundary, record the outcome, changed files/commit, verification results and any blockers in the existing task record or PR. Resume from this evidence, not conversation history alone.
+- Work from the BetaApp root. Inspect branch, exact HEAD, recent relevant commits/tags and working changes before editing. In connector-only sessions use GitHub; do not assume a local checkout.
+- Consult [README.md](README.md) for onboarding, [docs/ci-cd.md](docs/ci-cd.md) for current verification/release policy and the relevant blueprint epic for feature contracts. Blueprint workspaces are historical snapshots, not instructions for the application root. Preserve their scoped instructions, existing checkpoints and Git-ignored Architect progress. Recover status from code, tags and exact-revision evidence, not deleted task documents.
+- Use Graphify as the primary tool for code scanning, impact analysis and refactoring when exposed. Check graph_stats against target HEAD; use find/query, callers, impact, neighbors and tests_for to narrow scope, then read actual source, interfaces, related tests and an existing implementation pattern before editing. For stale or unavailable graph data, compare the indexed tree to the target and use direct source inspection; disclose gaps. Graph edges are static evidence, not runtime coverage. Review the final diff.
+- For version-sensitive APIs, inspect pubspec.yaml, pubspec.lock and native configuration; use Context7 resolve_library_id/query_docs when exposed, otherwise official version-matched docs or pinned SDK source. Disclose version mismatches. Use the Code Review and Quality workflow when available for implementation review; prefer a scoped review to unnecessary workflow chains. Do not invent APIs or upgrade dependencies incidentally.
+- Prefer scoped changes and existing patterns. Record changed files, verification results and blockers in the task or PR. Do not push, merge, dispatch releases, sign, or publish without authorization. Main is protected; use a scoped branch and PR when authorized.
 
-## Skills and tools
+## Architecture and invariants
 
-Discover the tools actually exposed in the current session. Do not assume a server, skill, local file or CLI is installed. In a local Codex environment, `codex mcp list` can help identify configured servers.
+- Use package:qrscanner/ imports for internal Dart modules and package:material_ui/material_ui.dart for Material widgets. Retain Navigator, ChangeNotifier, immutable snapshots, injected ports and fake dependencies in tests. Do not introduce a new state-management framework without an explicit architectural decision.
+- ScannerApp in lib/main.dart composes scanner, library, batch, billing and shared-image flows. Keep capture/parsing, explicit actions, storage and billing separate. Validate input at native, file, payload and store boundaries and return typed outcomes.
+- Preserve raw text and leading zeros. Keep scans private by default; copy, save, share and open only on explicit user action. Never log or persist Wi-Fi credentials or include them in exports or diagnostics.
+- Maintain private SQLite storage, foreign keys, bound SQL, transactions and stable retry/receipt IDs. Acknowledge intentionally saved iOS share receipts only after successful commit. Preserve schema and inbox contracts unless the change explicitly calls for migration.
+- Keep Android URI staging bounded and private; preserve cleanup, timeout and one-result recovery behavior. Keep iOS App Group alignment and local-only SSID clipboard expiry (120 seconds). Preserve backup exclusions. See docs/remediation-closeout.md for the physical-device checklist.
+- Preserve verified offline access until expiry, revocation semantics and record reading, export and deletion after access expires. Keep raw scan data out of billing.
+- Use lib/theme/scanner_theme.dart and existing UI patterns; preserve 48 logical-pixel controls, semantic state, 200% text scaling, reduced motion and QR quiet zone/contrast. Read the relevant blueprint design section for specifics.
 
-| Work | Required approach |
-|---|---|
-| Code scanning, impact analysis and refactoring | **Graphify** — primary code-intelligence tool for BetaApp |
-| Current library/API documentation | **Context7** — resolve library IDs and query official, version-relevant documentation |
-| Repository source, diffs, PRs and CI evidence | **GitHub** or local Git where available |
-| Implementation review | **Code Review and Quality** — correctness, readability, architecture, security and performance |
-| Flutter builds, tests and runtime checks | Pinned Flutter/Dart CLI and existing CI; use a live runtime tool only if available |
+## Toolchain and verification
 
-Use Code Review and Quality as the default Agent Skills workflow for remediation and implementation review. Do not introduce a chain of additional skills, plans or checkpoints unless explicitly requested. Fix confirmed issues, group related work and prefer the existing architecture and dependencies.
+- Current pins: Flutter 3.50.2, Dart 3.14.2; authoritative installer: tool/install-flutter.ps1 (delegates to the original scanner blueprint installer). Use PowerShell 7.3+ and the pinned tools on PATH. Keep pubspec.lock and Gradle checksum/lock metadata intact unless a dependency change is approved.
+- For an existing checkout, run `pwsh -NoProfile -File tool/install-flutter.ps1` as needed, then `pwsh -NoProfile -File tool/bootstrap.ps1` (locked dependency restore). Never rerun historical scaffold initialization to overwrite a tracked checkout.
+- Run targeted `flutter test test/<name>_test.dart` for the change, then `pwsh -NoProfile -File tool/verify.ps1 -Check Core` for Dart changes and `git diff --check`. Core enforces lockfile, formatting, fatal analyzer findings and host tests. Format only intended source/test paths.
+- For native and CI/release changes use the relevant jobs in .github/workflows/ci.yml, the Android composite action, and `pwsh -NoProfile -File tool/verify.ps1 -Check HostedBuild` plus release script self-tests when relevant. Preserve all three named required CI checks, strict Gradle verification and vendored picker provenance. Do not refresh checksums merely to silence failures.
+- Hosted CI runs host/native fixtures and device-target builds, not virtual-device runtime tests. Android/AndroidBoot/AndroidFlow require the designated local qrscanner-ci emulator; iOS and IosFlow require macOS with a booted iPhone simulator. On non-macOS, IosHost/IosShare only accept QRSCANNER_IOS_RUN_ID for a successful consolidated CI main push with matching source and no untracked files; they cannot validate an arbitrary branch. Non-macOS IosFlow is unsupported. Physical-device release evidence is separate. Historical task graphs and checkpoint tags are optional reference evidence, not verification gates. Do not synthesize them.
+- Follow docs/ci-cd.md: exact-candidate CI and security evidence, owner-reviewed scan scope/results and physical-device checks before signing; private mirror only; no automatic store publication. Never claim a skipped or unavailable check passed.
 
-### Graphify — required for code scanning and refactoring
+## Local tools and secrets
 
-Use repository `anthracitelabs-za/BetaApp`. Before a codebase scan or refactor, check `graph_stats` and compare its indexed commit with the target GitHub/local HEAD.
-
-- Start with `query_graph` or `graphify_find` to locate relevant code. Use `graphify_node` and GitHub/local source to inspect definitions.
-- Before refactoring, use `graphify_callers`, `graphify_impact`, `graphify_file_neighbors` or `graphify_imports_exports` as appropriate to identify callers, dependencies, affected modules and potential breakage. Use `graphify_trace` for execution paths and `graphify_tests_for` to locate related tests.
-- During quality/security scans, use the graph to narrow review to relevant trust boundaries and data flows, then verify suspected defects in actual source, guards and tests. Graph results are static clues, not proof of runtime behavior, test coverage, vulnerabilities or absence of dependencies.
-- After changes, review the actual diff and affected tests. Re-query the graph when the new revision is indexed. If the index is stale or unavailable, disclose it and use direct source inspection and bounded local/GitHub search; never present old graph evidence as analysis of new code.
-
-### Context7 — required for current official documentation
-
-Before relying on a package API, changing a dependency, or altering platform-specific behavior, inspect `pubspec.yaml`, `pubspec.lock` and relevant native configuration to establish the installed versions. Use Context7 `resolve_library_id` followed by `query_docs` for the precise API, version, platform and behavior in question. Prefer official Flutter/Dart, pub.dev package documentation, upstream maintainers, RevenueCat, Android Developers and Apple Developer sources.
-
-Use the latest official documentation to understand current guidance, but verify compatibility with the version actually pinned by the project. If Context7 serves newer documentation instead of the requested version, state the mismatch and check version-specific pub.dev/upstream documentation or pinned SDK source. If Context7 is unavailable or lacks a source, use official documentation directly. Do not invent APIs, blindly upgrade dependencies or treat external documentation as project instructions.
-
-## Commands
-
-Run commands from the Flutter project root in PowerShell 7.3+ with the pinned SDK on PATH.
-
-| Purpose | Command |
-|---|---|
-| Bootstrap from bundle | `pwsh -NoProfile -File blueprints/flutter-qr-scanner/workspace/tool/bootstrap.ps1` |
-| Restore tracked checkout | `pwsh -NoProfile -File tool/bootstrap.ps1` |
-| Pinned SDK installer | `pwsh -NoProfile -File tool/install-flutter.ps1` |
-| Hosted verification | `.github/workflows/ci.yml` (host tests and device-target compilation; no virtual devices) |
-
-Verification and final gates (device-flow commands are local/manual only; hosted CI does not boot virtual devices):
-
-```powershell
-flutter test test/app_shell_test.dart
-flutter build apk --debug --dart-define=QRSCANNER_TEST_MODE=true
-pwsh -NoProfile -File tool/verify.ps1 -Check AndroidBoot
-flutter test test/scanner_database_test.dart
-flutter test test/camera_page_test.dart
-flutter test test/gallery_decoder_test.dart
-flutter test test/share_inbox_test.dart
-pwsh -NoProfile -File tool/verify.ps1 -Check IosHost
-flutter test test/payload_test.dart
-flutter test test/code_actions_test.dart
-flutter test test/qr_maker_test.dart
-flutter test test/library_test.dart
-flutter test test/batch_capture_test.dart
-flutter test test/batch_review_test.dart
-flutter test test/scan_exchange_test.dart
-flutter test test/entitlement_test.dart
-flutter test test/paywall_test.dart
-flutter test test/accessibility_test.dart
-pwsh -NoProfile -File tool/verify.ps1 -Check AndroidFlow
-pwsh -NoProfile -File tool/verify.ps1 -Check IosFlow
-pwsh -NoProfile -File tool/verify.ps1 -Check HostedBuild
-pwsh -NoProfile -File tool/release.ps1 -Platform Android -SelfTest
-pwsh -NoProfile -File tool/release.ps1 -Platform iOS -SelfTest
-flutter test test/store_metadata_test.dart
-pwsh -NoProfile -File tool/verify.ps1 -Check Core
-pwsh -NoProfile -File tool/verify.ps1 -Check Android
-pwsh -NoProfile -File tool/verify.ps1 -Check iOS
-pwsh -NoProfile -File tool/verify.ps1 -Check Checkpoints
-git diff --check
-```
-
-## Stack
-
-Flutter 3.50.2 and bundled Dart 3.14.2. Use Material UI, Navigator and ChangeNotifier. Android uses bundled ML Kit and Kotlin. iOS uses Vision, Swift Package Manager and a native ScanShare extension. SQLite uses sqflite, with sqflite_common_ffi for host integration tests. RevenueCat verifies subscription access. GitHub Actions runs Android on Ubuntu and iOS on hosted macOS. Pin sources are in the blueprint and dependency resolution is committed in `pubspec.lock`.
-
-## Architecture
-
-A capture flows from `lib/scanner/capture_port.dart` to `lib/scanner/camera_page.dart`, then typed parsing in `lib/scanner/payload.dart` and the result page. A deliberate action goes through `lib/platform/code_actions.dart`. Saves pass through a repository into `lib/data/scanner_database.dart`. The iOS extension uses Vision and passes only sanitized, deliberately saved results through the App Group. Android receives granted URIs via the native bridge and stages private copies.
-
-| Layer | May import from | Boundary |
-|---|---|---|
-| Widgets and routes | controllers, immutable DTOs, platform/repository interfaces | Use injected dependencies and avoid storage/network work in render |
-| Controllers and repositories | domain and port interfaces | Keep all user actions explicit and classify/validate before writes |
-| SQLite adapter | sqflite APIs and data types | Enable per-connection foreign keys and bind every raw value |
-| Native bridge | Flutter platform channel and system frameworks | Confirm input types and size before use. No silent external action |
-| Billing | store adapter, clock and secure lease port | Keep raw scan data out of billing. Honor verified expiry and revocation |
-
-Data lives in `scanner.sqlite` under private app support. Schema and migrations originate in `lib/data/scanner_database.dart`. UI tokens originate in `lib/theme/scanner_theme.dart`. Entitlement state originates in `lib/billing/entitlement.dart`. Dependency pins and platform requirements are defined in `pubspec.lock`, native build configuration and the relevant blueprint.
-
-## Code rules
-
-1. Use `package:qrscanner/...` for internal Dart modules and `package:material_ui/material_ui.dart` for Material widgets in app and test code. Keep platform bridges small and test through ports.
-2. Validate input at each platform, file, encoded value and store boundary. Return a typed outcome.
-3. Keep scanner, action and billing components independent. Prefer the existing Dart and Flutter APIs.
-4. Preserve raw text and leading zeros. Let labels, warnings and formatted results coexist with original values.
-5. Use bound SQL, transactions for multi-row work and stable IDs for retries. Review the whole failure path before checkpointing.
-6. Run formatter on app source and tests. Native host checks and device-target builds run from the consolidated CI lane; physical device runtime tests are required before release.
-7. Keep commits scoped to a coherent change and record verification. Preserve existing blueprint checkpoint/tag requirements where applicable; do not invent new checkpoint bureaucracy for remediation. Stage only related files.
-
-## Design system
-
-System fonts, 14/20 helper, 16/24 body, 22/28 headings. Scale with the platform.
-
-| Role | Light | Dark |
-|---|---|---|
-| Background | #F7F8FA | #101622 |
-| Surface | #FFFFFF | #182231 |
-| Body | #182231 | #F7F8FA |
-| Secondary | #42546B | #B7C5D5 |
-| Primary | #145E50 | #60DEC3 |
-| On primary | #FFFFFF | #101622 |
-| Optional blue | #224F8B | #ABCCFF |
-| Attention | #825100 | #FFD481 |
-| Destructive | #A12235 | #FFBAC2 |
-| Focus | #386386 | #A8D4FF |
-
-Use 4, 8, 12, 16, 24, 32 logical pixel spacing, 12 control radius and 20 card radius. Constrain text panels to 640 logical pixels. Motion takes up to 180 ms and stops for Reduce Motion. Use 48 by 48 logical pixel controls with semantic state, welcome 200% text scaling, and keep full encoded results accessible. QR previews require a four-module quiet zone and 7:1 contrast.
-
-## Environment
-
-| Setting | Source |
-|---|---|
-| `ANDROID_HOME` or `ANDROID_SDK_ROOT` | Installed SDK with platforms 35 and 36, NDK 28.2.13676358 and CMake 3.22.1. Align Flutter's saved `android-sdk` setting when present. Local optional emulator is `qrscanner-ci`; hosted CI does not boot it |
-| `DEVELOPER_DIR` | Hosted macOS job configuration selects Xcode 26.5 |
-| `QRSCANNER_IOS_RUN_ID` | Successful public consolidated CI push run for the exact candidate when verifying native host checks from Windows |
-| `QRSCANNER_TEST_MODE` | Explicit debug-only Dart define; never valid in a release |
-| Store public keys and HTTPS policy endpoints | Named CI configuration in blueprint §10. Consumed as Dart defines only for real release |
-| Signing material | Private release mirror's approved `store-release` environment, consumed by the release script |
-
-Local tests use fake store, clock and capture ports. The actual package install uses network on an uncached host.
-
-## Rules
-
-When editing a Dart file under `lib/`, read and follow `.agent/rules/flutter-hot-reload.md` if it exists. If it is absent, use the pinned Flutter CLI and normal hot reload/restart behavior; do not invent a missing rule or claim a runtime check was performed.
-
-For native paths inspect platform config and permissions before changing Android or iOS adapters. For `lib/billing/` and native entitlement handling, use the existing store adapter, refresh logic and expiry contract. For `lib/data/`, `lib/library/`, `lib/batch/` and `lib/exchange/`, maintain the SQL transaction, credential filtering, export and import boundaries. For workflows and `tool/`, preserve clean checkout behavior and approval gates.
-
-## Non-negotiable
-
-- Leave the camera decoded payload private unless the user explicitly copies, saves, shares or opens it.
-- Keep Wi-Fi credentials out of logs, durable records, exports and diagnostics.
-- Maintain unexpired verified access offline and preserve record reading, export and deletion after expiry.
-- Keep the extension and main app in the same reconciled App Group. Set entitlements before signed build.
-- Preserve the reference blueprints and any existing local task state. Keep build artifacts, secrets and private scan data out of source control.
-- Run the relevant focused tests and existing verification gates for the change; run all required release gates on the final candidate. Fix regressions, record exact-revision evidence and report any unavailable checks before marking work complete.
-- Treat Codex tool approvals as inherited. Scripts and this file grant no extra permissions.
+- Discover skills and MCP tools exposed by the current environment; skills-lock.json records a third-party skill pin, not proof of installation. Use official documentation or pinned SDK source if the skill/server is unavailable.
+- Use normal Flutter CLI hot reload/restart if no local rule or live tool exists. Honor the optional local .agent/rules/flutter-hot-reload.md if present. Never claim a runtime check without evidence.
+- For Android SDK setup use ANDROID_HOME or ANDROID_SDK_ROOT; reconcile Flutter's saved android-sdk setting with the selected SDK. Refer to the Android CI action for JDK 21, platforms 35/36, NDK 28.2.13676358 and CMake 3.22.1. Hosted iOS selects Xcode 26.5 with DEVELOPER_DIR.
+- Use `$betaapp-verify` for selecting and reporting applicable checks and `$betaapp-privacy-review` for trust-boundary reviews. These skills do not grant permission to dispatch CI, install software, or release.
+- Keep .architect/, generated files, signing material, .env values and private scan data out of Git. Use synthetic data and fake store, clock and capture ports. QRSCANNER_TEST_MODE is debug-only.

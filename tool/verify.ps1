@@ -2,7 +2,7 @@
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)]
-    [ValidateSet('Core', 'AndroidBoot', 'AndroidFlow', 'IosShare', 'IosHost', 'IosFlow', 'Android', 'iOS', 'HostedBuild', 'Checkpoints')]
+    [ValidateSet('Core', 'AndroidBoot', 'AndroidFlow', 'IosShare', 'IosHost', 'IosFlow', 'Android', 'iOS', 'HostedBuild')]
     [string]$Check
 )
 $ErrorActionPreference = 'Stop'
@@ -215,38 +215,6 @@ switch ($Check) {
         $errors = $null
         $null = [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path 'tool/release.ps1').Path, [ref]$tokens, [ref]$errors)
         if ($errors.Count -gt 0) { throw 'Release script contains a PowerShell syntax error.' }
-    }
-    'Checkpoints' {
-        $canonical = @(Get-Content -Raw -LiteralPath 'blueprints/flutter-qr-scanner/tasks.json' | ConvertFrom-Json)
-        $tasks = @(Get-Content -Raw -LiteralPath '.architect/flutter-qr-scanner/tasks.json' | ConvertFrom-Json)
-        if (-not $canonical.Count -or $canonical.Count -ne $tasks.Count) { throw 'The local and canonical task graphs differ.' }
-        for ($index = 0; $index -lt $tasks.Count; $index++) {
-            $task = $tasks[$index]
-            if ($task.status -ne 'done') { throw "Task is not done: $($task.id)" }
-            $task.PSObject.Properties.Remove('status')
-            $canonical[$index].PSObject.Properties.Remove('status')
-            if ((ConvertTo-Json -InputObject $task -Depth 10 -Compress) -cne (ConvertTo-Json -InputObject $canonical[$index] -Depth 10 -Compress)) {
-                throw "The local task differs from the canonical task: $($task.id)"
-            }
-            Invoke-Checked git @('rev-parse', '--verify', '--quiet', "refs/tags/$($task.checkpoint)")
-        }
-        $criticalPaths = @(
-            '.gitignore', 'AGENTS.md', 'analysis_options.yaml', 'dart_test.yaml',
-            'pubspec.yaml', 'pubspec.lock', 'tool/bootstrap.ps1', 'tool/verify.ps1',
-            'android/gradle/wrapper/gradle-wrapper.properties',
-            'ios/Runner/Runner.entitlements', 'ios/ScanShare/ScanShare.entitlements',
-            '.github/workflows/ios-native.yml', '.github/workflows/verify.yml', '.github/workflows/release.yml'
-        )
-        foreach ($path in $criticalPaths) {
-            Invoke-Checked git @('ls-files', '--error-unmatch', '--', $path)
-        }
-        $manifestCommits = & git log --diff-filter=A --format=%H -- pubspec.yaml
-        if ($LASTEXITCODE -ne 0 -or -not $manifestCommits) { throw 'Unable to identify the first Flutter scaffold commit.' }
-        $firstManifestCommit = @($manifestCommits)[-1]
-        $priorIgnore = & git ls-tree --name-only "$firstManifestCommit^" -- .gitignore
-        if ($LASTEXITCODE -ne 0 -or $priorIgnore -cnotcontains '.gitignore') {
-            throw 'The parent of the first Flutter manifest commit must already track the root ignore rules.'
-        }
     }
 }
 exit 0
