@@ -36,19 +36,19 @@ jobs:
       - name: Record release dependencies
         working-directory: android
         run: |
-          ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :app:assembleRelease
+          ./gradlew --no-daemon --no-configuration-cache --no-build-cache --write-verification-metadata sha256 --write-locks :app:assembleRelease
       - name: Configure profile plugin registration
         run: flutter build apk --config-only --profile --target-platform android-arm64
       - name: Record profile dependencies
         working-directory: android
         run: |
-          ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :app:assembleProfile
+          ./gradlew --no-daemon --no-configuration-cache --no-build-cache --write-verification-metadata sha256 --write-locks :app:assembleProfile
       - name: Configure debug plugin registration
         run: flutter build apk --config-only --debug --dart-define=QRSCANNER_TEST_MODE=true
       - name: Record debug and native test dependencies
         working-directory: android
         run: |
-          ./gradlew --no-daemon --no-configuration-cache --write-verification-metadata sha256 --write-locks :image_picker_android:dependencies :app:assembleDebug :app:testDebugUnitTest :image_picker_android:testDebugUnitTest
+          ./gradlew --no-daemon --no-configuration-cache --no-build-cache --write-verification-metadata sha256 --write-locks :image_picker_android:dependencies :app:assembleDebug :app:testDebugUnitTest :image_picker_android:testDebugUnitTest
       - name: Validate generated metadata and lock
         run: |
           git show HEAD:android/gradle/verification-metadata.xml > "$RUNNER_TEMP/original-verification.xml"

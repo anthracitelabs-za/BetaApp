@@ -5,6 +5,7 @@ on:
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: testing-arm64-${{ github.ref }}
@@ -12,13 +13,10 @@ concurrency:
 
 jobs:
   arm64:
-    name: Build ARM64 Release APK
+    name: Sign verified ARM64 Release APK
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
-    timeout-minutes: 30
-
-    env:
-      APK: build/app/outputs/flutter-apk/app-arm64-v8a-release.apk
+    timeout-minutes: 15
 
     steps:
       - name: Checkout
@@ -32,26 +30,42 @@ jobs:
           distribution: temurin
           java-version: '21'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
-
-      - name: Setup Flutter
-        uses: ./.github/actions/flutter-setup
-
-      - name: Configure Flutter Java and dependency repository
+      - name: Locate successful exact-commit CI
+        id: candidate
+        env:
+          GH_TOKEN: ${{ github.token }}
         shell: bash
         run: |
           set -euo pipefail
-          flutter config --jdk-dir "$JAVA_HOME"
-          mkdir -p "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d"
-          cp tool/gradle_repositories.init.gradle "${GRADLE_USER_HOME:-$HOME/.gradle}/init.d/betaapp-repositories.gradle"
-
-      - name: Build ARM64 release
+          test "$GITHUB_REF" = refs/heads/main
+          [[ "$GITHUB_SHA" =~ ^[a-f0-9]{40}$ ]]
+          if ! run_id=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/ci.yml/runs?head_sha=$GITHUB_SHA&event=push&status=success&per_page=100" |
+            jq -er --arg sha "$GITHUB_SHA" '[.workflow_runs[] | select(.head_sha == $sha and .head_branch == "main" and .event == "push" and .status == "completed" and .conclusion == "success")][0].id // empty'); then
+            echo "::error::No successful main CI push run for this exact commit. Run CI first."
+            exit 1
+          fi
+          [[ "$run_id" =~ ^[0-9]+$ ]]
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "- Verified CI run: $run_id (commit $GITHUB_SHA)" >> "$GITHUB_STEP_SUMMARY"
+      - name: Download verified unsigned APK
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333
+        with:
+          name: android-unsigned-release-apk
+          path: ${{ runner.temp }}/verified-apk
+          run-id: ${{ steps.candidate.outputs.run_id }}
+          github-token: ${{ github.token }}
+      - name: Prepare APK and Android signing tools
+        shell: bash
         run: |
-          flutter build apk \
-            --release \
-            --target-platform android-arm64 \
-            --split-per-abi
+          set -euo pipefail
+          apk="$RUNNER_TEMP/verified-apk/app-release.apk"
+          test -s "$apk"
+          sdk_root=${ANDROID_HOME:-${ANDROID_SDK_ROOT:-/usr/local/lib/android/sdk}}
+          test -d "$sdk_root"
+          mkdir -p android
+          printf 'sdk.dir=%s\n' "$sdk_root" > android/local.properties
+          echo "APK=$apk" >> "$GITHUB_ENV"
+          echo "- APK reused from CI; no Flutter or Gradle compilation." >> "$GITHUB_STEP_SUMMARY"
 
       - name: Sign and verify testing APK
         id: sign

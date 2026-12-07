@@ -3,7 +3,14 @@ description: Install the pinned stable Flutter SDK and resolve locked packages
 runs:
   using: composite
   steps:
+    - name: Restore pinned Flutter SDK
+      id: flutter-cache
+      uses: actions/cache/restore@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: ${{ runner.temp }}/betaapp-flutter
+        key: flutter-sdk-v1-${{ runner.os }}-${{ runner.arch }}-3.50.2-7ba05ddf9b7af365a5d690bd7c42718d74a17a75
     - name: Install verified Flutter SDK
+      if: steps.flutter-cache.outputs.cache-hit != 'true'
       shell: bash
       run: |
         set -euo pipefail
@@ -37,11 +44,37 @@ runs:
           *) exit 1 ;;
         esac
         test "$(git -C "$sdk_dir/flutter" rev-parse HEAD)" = "$revision"
-        echo "$sdk_dir/flutter/bin" >> "$GITHUB_PATH"
-    - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+        rm -f "$bundle"
+    - name: Verify SDK revision and configure PATH
+      shell: bash
+      env:
+        FLUTTER_CACHE_HIT: ${{ steps.flutter-cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        sdk="$RUNNER_TEMP/betaapp-flutter/flutter"
+        test -x "$sdk/bin/flutter"
+        test "$(git -C "$sdk" rev-parse HEAD)" = "7ba05ddf9b7af365a5d690bd7c42718d74a17a75"
+        echo "$sdk/bin" >> "$GITHUB_PATH"
+        echo "- Flutter SDK cache exact hit: ${FLUTTER_CACHE_HIT:-false}" >> "$GITHUB_STEP_SUMMARY"
+    - name: Save verified Flutter SDK
+      if: steps.flutter-cache.outputs.cache-hit != 'true'
+      uses: actions/cache/save@caa296126883cff596d87d8935842f9db880ef25
+      with:
+        path: ${{ runner.temp }}/betaapp-flutter
+        key: ${{ steps.flutter-cache.outputs.cache-primary-key }}
+    - name: Restore Pub dependencies
+      id: pub-cache
+      uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
       with:
         path: ~/.pub-cache
         key: pub-${{ runner.os }}-${{ runner.arch }}-flutter-3.50.2-${{ hashFiles('pubspec.lock') }}
+        restore-keys: |
+          pub-${{ runner.os }}-${{ runner.arch }}-flutter-3.50.2-
     - name: Restore locked packages
       shell: bash
-      run: flutter pub get --enforce-lockfile
+      env:
+        PUB_CACHE_HIT: ${{ steps.pub-cache.outputs.cache-hit }}
+      run: |
+        set -euo pipefail
+        echo "- Pub cache exact hit: ${PUB_CACHE_HIT:-false}" >> "$GITHUB_STEP_SUMMARY"
+        flutter pub get --enforce-lockfile

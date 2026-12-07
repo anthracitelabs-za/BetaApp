@@ -10,6 +10,7 @@ runs:
     - uses: gradle/actions/setup-gradle@0723195856401067f7a2779048b490ace7a47d7c # v5
       with:
         cache-read-only: ${{ github.ref != 'refs/heads/main' }}
+        cache-cleanup: on-success
     - uses: ./.github/actions/flutter-setup
     - name: Configure Flutter Java and dependency repository
       shell: bash

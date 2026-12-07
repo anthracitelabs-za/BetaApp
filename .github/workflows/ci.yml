@@ -67,10 +67,18 @@ jobs:
         with:
           persist-credentials: false
       - uses: ./.github/actions/flutter-setup
-      - uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
+      - name: Restore Swift package cache
+        id: swift-cache
+        uses: actions/cache@caa296126883cff596d87d8935842f9db880ef25
         with:
           path: ~/Library/Caches/org.swift.swiftpm
-          key: spm-${{ runner.os }}-${{ runner.arch }}-26.5-${{ hashFiles('ios/**/Package.resolved', 'pubspec.lock') }}
+          key: spm-v1-${{ runner.os }}-${{ runner.arch }}-xcode-26.5-${{ hashFiles('ios/**/Package.resolved', 'pubspec.lock') }}
+          restore-keys: |
+            spm-v1-${{ runner.os }}-${{ runner.arch }}-xcode-26.5-
+      - name: Report Swift package cache
+        env:
+          SWIFT_CACHE_HIT: ${{ steps.swift-cache.outputs.cache-hit }}
+        run: echo "- Swift package cache exact hit: ${SWIFT_CACHE_HIT:-false}" >> "$GITHUB_STEP_SUMMARY"
       - name: Native share fixture
         run: |
           swiftc -parse-as-library ios/ScanShare/SharedCode.swift ios/ScanShare/SharedImageDecoder.swift tool/ios_share_fixture.swift -o "$RUNNER_TEMP/ios-share-fixture"
